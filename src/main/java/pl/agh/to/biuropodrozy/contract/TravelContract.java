@@ -255,13 +255,31 @@ public class TravelContract {
     public ContractItem addItem(PriceListEntry currentPrice, int quantity, ItemCharge charge) {
         required(currentPrice, "Pozycja cennika");
         TravelService service = currentPrice.getService();
+        requireNoItem(service, charge);
+        ContractItem item = new ContractItem(this, service, currentPrice.getUnitPrice(), quantity, charge);
+        items.add(item);
+        return item;
+    }
+
+    /**
+     * Odtwarza pozycję zawartej wcześniej umowy z zapamiętaną nazwą usługi i ceną uzgodnioną
+     * (np. przy imporcie danych z CSV). Nowe zamówienia dodaje się przez {@link #addItem},
+     * które zawsze pobiera cenę z bieżącego cennika.
+     */
+    public ContractItem restoreItem(TravelService service, String serviceName, BigDecimal agreedUnitPrice,
+                                    int quantity, ItemCharge charge) {
+        required(service, "Usługa");
+        requireNoItem(service, charge);
+        ContractItem item = new ContractItem(this, service, serviceName, agreedUnitPrice, quantity, charge);
+        items.add(item);
+        return item;
+    }
+
+    private void requireNoItem(TravelService service, ItemCharge charge) {
         if (findItem(service, charge) != null) {
             throw new IllegalArgumentException("Usługa „" + service.getName()
                     + "” z tym sposobem rozliczenia jest już na umowie; zmień jej ilość.");
         }
-        ContractItem item = new ContractItem(this, service, currentPrice.getUnitPrice(), quantity, charge);
-        items.add(item);
-        return item;
     }
 
     /**

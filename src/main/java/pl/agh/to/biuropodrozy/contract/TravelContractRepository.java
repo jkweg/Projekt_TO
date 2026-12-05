@@ -7,11 +7,14 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface TravelContractRepository extends JpaRepository<TravelContract, Long> {
 
-    /** Umowa z biurem, uczestnikami i pozycjami, gotowa do wyświetlenia poza transakcją. */
-    @EntityGraph(attributePaths = {"agency", "client", "companions", "items"})
+    /**
+     * Umowa z biurem, uczestnikami, pozycjami i usługami pozycji, gotowa do wyświetlenia poza transakcją.
+     * Graf wymienia wszystkie potrzebne powiązania, bo pola spoza grafu są pobierane leniwie.
+     */
+    @EntityGraph(attributePaths = {"agency", "client", "companions", "items", "items.service"})
     Optional<TravelContract> findWithDetailsById(Long id);
 
-    @EntityGraph(attributePaths = {"agency", "client", "companions", "items"})
+    @EntityGraph(attributePaths = {"agency", "client", "companions", "items", "items.service"})
     List<TravelContract> findAllByOrderByNumberAscIdAsc();
 
     boolean existsByNumberIgnoreCase(String number);

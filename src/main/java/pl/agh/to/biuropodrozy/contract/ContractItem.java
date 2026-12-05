@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.util.Objects;
 import pl.agh.to.biuropodrozy.catalog.TravelService;
 import pl.agh.to.biuropodrozy.common.MoneyRules;
+import pl.agh.to.biuropodrozy.common.TextRules;
 
 /**
  * Pozycja umowy: usługa zamówiona przez klienta.
@@ -67,9 +68,18 @@ public class ContractItem {
 
     ContractItem(TravelContract contract, TravelService service, BigDecimal agreedUnitPrice,
                  int quantity, ItemCharge charge) {
+        this(contract, service, Objects.requireNonNull(service, "Pozycja umowy musi wskazywać usługę.").getName(),
+                agreedUnitPrice, quantity, charge);
+    }
+
+    /**
+     * Pozycja z nazwą usługi zapamiętaną w chwili zamówienia (może różnić się od obecnej nazwy w katalogu).
+     */
+    ContractItem(TravelContract contract, TravelService service, String serviceName, BigDecimal agreedUnitPrice,
+                 int quantity, ItemCharge charge) {
         this.contract = Objects.requireNonNull(contract, "Pozycja musi należeć do umowy.");
         this.service = Objects.requireNonNull(service, "Pozycja umowy musi wskazywać usługę.");
-        this.serviceName = service.getName();
+        this.serviceName = TextRules.requireText(serviceName, "Nazwa usługi", TravelService.NAME_MAX_LENGTH);
         this.agreedUnitPrice = MoneyRules.requireNonNegativeAmount(agreedUnitPrice, "Cena jednostkowa");
         if (charge == null) {
             throw new IllegalArgumentException("Pole „Rozliczenie usługi” jest wymagane.");

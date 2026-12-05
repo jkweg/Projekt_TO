@@ -264,6 +264,25 @@ class TravelContractTest {
         }
 
         @Test
+        void restoredItemKeepsHistoricalNameAndPriceAndFollowsTheSameRules() {
+            TravelContract contract = cruiseFor(anna, "2400");
+            TravelService fitness = fitnessPrice.getService();
+
+            ContractItem restored = contract.restoreItem(fitness, "Siłownia", new BigDecimal("50"), 2, ItemCharge.EXTRA);
+
+            assertThat(restored.getServiceName()).isEqualTo("Siłownia");
+            assertThat(restored.getAgreedUnitPrice()).isEqualTo(new BigDecimal("50.00"));
+            assertThat(contract.totalAmount()).isEqualTo(new BigDecimal("2500.00"));
+            assertThatThrownBy(() -> contract.restoreItem(fitness, "Fitness", BigDecimal.TEN, 1, ItemCharge.EXTRA))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("zmień jej ilość");
+            assertThatThrownBy(() -> contract.restoreItem(fitness, " ", BigDecimal.TEN, 1, ItemCharge.INCLUDED))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Nazwa usługi");
+            assertThatThrownBy(() -> contract.restoreItem(fitness, "Fitness", new BigDecimal("-1"), 1,
+                    ItemCharge.INCLUDED)).isInstanceOf(IllegalArgumentException.class);
+            assertThat(contract.getItems()).containsExactly(restored);
+        }
+
+        @Test
         void itemFromAnotherContractIsRejected() {
             TravelContract first = cruiseFor(anna, "2400");
             TravelContract second = cruiseFor(jan, "2400");

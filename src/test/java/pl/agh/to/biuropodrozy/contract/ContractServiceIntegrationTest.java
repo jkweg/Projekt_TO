@@ -126,6 +126,9 @@ class ContractServiceIntegrationTest {
                 .containsExactly(
                         tuple("Wycieczka do Gdańska", 1, new BigDecimal("150.00"), ItemCharge.INCLUDED),
                         tuple("Fitness", 2, new BigDecimal("50.00"), ItemCharge.EXTRA));
+        // Usługa z katalogu jest wczytana razem z pozycją, więc jest dostępna poza transakcją.
+        assertThat(stored.getItems()).extracting(item -> item.getService().getName())
+                .containsExactly("Wycieczka do Gdańska", "Fitness");
         assertThat(stored.totalAmount()).isEqualTo(new BigDecimal("2500.00"));
     }
 
