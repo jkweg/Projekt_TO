@@ -6,8 +6,6 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface PersonRepository extends JpaRepository<Person, Long> {
 
-    List<Person> findAllByOrderByLastNameAscFirstNameAscIdAsc();
-
     /**
      * Numery umów, w których osoba jest klientem albo osobą towarzyszącą.
      * Zapytanie jest tutaj, aby pakiet person nie zależał od pakietu umów.

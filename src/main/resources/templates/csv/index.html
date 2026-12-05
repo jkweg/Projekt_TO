@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Import i eksport CSV')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('csv')}"></header>
+<main>
+    <h1>Import i eksport CSV</h1>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+
+    <div class="alert error" role="alert" th:if="${importErrors != null}">
+        <p>Nie zaimportowano pliku. Dane w bazie nie zostały zmienione.</p>
+        <ul>
+            <li th:each="error : ${importErrors}" th:text="${error}">Wiersz 4 (PERSON): brak wartości.</li>
+        </ul>
+    </div>
+
+    <section class="panel">
+        <h2 style="margin-top: 0">Eksport</h2>
+        <p>Pobierz wszystkie dane biura: biura, osoby, usługi, cennik oraz umowy z osobami towarzyszącymi
+            i pozycjami. Plik jest zapisany w UTF-8 i można go otworzyć w arkuszu kalkulacyjnym.</p>
+        <a class="button" th:href="@{/csv/export}">Pobierz plik CSV</a>
+    </section>
+
+    <section class="panel">
+        <h2 style="margin-top: 0">Import</h2>
+        <p>Import <strong>zastępuje wszystkie dane</strong> danymi z pliku. Po przesłaniu pliku zobaczysz
+            podsumowanie i dopiero wtedy potwierdzisz zastąpienie danych. Plik z błędami nie zmienia bazy.</p>
+        <form method="post" enctype="multipart/form-data" th:action="@{/csv/import}" class="inline">
+            <div class="field">
+                <label for="file">Plik CSV (UTF-8)</label>
+                <input type="file" id="file" name="file" accept=".csv,text/csv">
+            </div>
+            <button type="submit">Sprawdź plik</button>
+        </form>
+    </section>
+</main>
+</body>
+</html>

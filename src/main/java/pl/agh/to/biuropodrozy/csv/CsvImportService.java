@@ -1,6 +1,7 @@
 package pl.agh.to.biuropodrozy.csv;
 
 import jakarta.persistence.EntityManager;
+import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pl.agh.to.biuropodrozy.agency.TravelAgencyRepository;
@@ -17,6 +18,8 @@ import pl.agh.to.biuropodrozy.person.PersonRepository;
  * co zostanie wczytane, i potwierdza operację. Zastąpienie ({@link #replaceAllData}) przebiega
  * w jednej transakcji: błędny plik lub błąd zapisu zostawia poprzedni stan, a ponowny import
  * tego samego pliku daje ten sam wynik.
+ *
+ * <p>Plik bez żadnego rekordu (sam nagłówek) jest odrzucany: jego import usunąłby wszystkie dane.
  */
 @Service
 public class CsvImportService {
@@ -45,7 +48,7 @@ public class CsvImportService {
      * @throws CsvImportException gdy plik zawiera błędy
      */
     public ImportSummary preview(String csv) {
-        return CsvDataReader.read(csv).summary();
+        return readNonEmpty(csv).summary();
     }
 
     /**
@@ -56,7 +59,7 @@ public class CsvImportService {
     @Transactional
     public ImportSummary replaceAllData(String csv) {
         // Plik jest w całości sprawdzany przed usunięciem czegokolwiek z bazy.
-        ImportedData data = CsvDataReader.read(csv);
+        ImportedData data = readNonEmpty(csv);
 
         deleteAllData();
 
@@ -66,6 +69,17 @@ public class CsvImportService {
         priceList.saveAll(data.prices());
         contracts.saveAll(data.contracts());
         return data.summary();
+    }
+
+    static final String EMPTY_FILE_MESSAGE = "Plik nie zawiera żadnych rekordów, tylko nagłówek. "
+            + "Import zastąpiłby wszystkie dane pustym stanem, dlatego został zablokowany.";
+
+    private static ImportedData readNonEmpty(String csv) {
+        ImportedData data = CsvDataReader.read(csv);
+        if (data.summary().isEmpty()) {
+            throw new CsvImportException(List.of(EMPTY_FILE_MESSAGE));
+        }
+        return data;
     }
 
     /** Usuwa dane w kolejności zgodnej z kluczami obcymi: najpierw umowy z pozycjami i uczestnikami. */

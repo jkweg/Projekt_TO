@@ -53,6 +53,18 @@ class PersonServiceIntegrationTest {
     }
 
     @Test
+    void polishLettersAreSortedAlphabeticallyNotByCharacterCode() {
+        service.create("Ewa", "Mazur");
+        service.create("Adam", "Łukasik");
+        service.create("Jan", "Lis");
+        service.create("Zofia", "Żak");
+        service.create("Ola", "Zając");
+
+        assertThat(service.findAll()).extracting(Person::fullName)
+                .containsExactly("Jan Lis", "Adam Łukasik", "Ewa Mazur", "Ola Zając", "Zofia Żak");
+    }
+
+    @Test
     void changeNamePersistsBothFields() {
         Long id = service.create("Anna", "Kowalska").getId();
 

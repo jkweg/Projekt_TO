@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Biura podróży')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('agencies')}"></header>
+<main>
+    <h1>Biura podróży</h1>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+
+    <section class="panel">
+        <form method="post" th:object="${form}"
+              th:action="${editedId != null} ? @{/agencies/{id}(id=${editedId})} : @{/agencies}">
+            <div th:replace="~{fragments/layout :: formErrors}"></div>
+            <div class="inline">
+                <div class="field">
+                    <label for="name" th:text="${editedId != null} ? 'Nowa nazwa biura' : 'Nazwa nowego biura'">Nazwa</label>
+                    <input type="text" th:field="*{name}" maxlength="200">
+                </div>
+                <button type="submit" th:text="${editedId != null} ? 'Zapisz nazwę' : 'Dodaj biuro'">Dodaj</button>
+                <a th:if="${editedId != null}" class="button secondary" th:href="@{/agencies}">Anuluj</a>
+            </div>
+        </form>
+    </section>
+
+    <p class="muted" th:if="${agencies.isEmpty()}">Brak biur. Dodaj pierwsze biuro powyżej.</p>
+    <div class="table-wrap" th:unless="${agencies.isEmpty()}">
+        <table>
+            <thead>
+            <tr>
+                <th>Nazwa biura</th>
+                <th>Akcje</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="agency : ${agencies}">
+                <td th:text="${agency.name}">Biuro</td>
+                <td>
+                    <div class="actions">
+                        <a class="button secondary small" th:href="@{/agencies/{id}/edit(id=${agency.id})}">Zmień nazwę</a>
+                        <form method="post" th:action="@{/agencies/{id}/delete(id=${agency.id})}"
+                              onsubmit="return confirm('Usunąć to biuro?');">
+                            <button type="submit" class="danger small">Usuń</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>

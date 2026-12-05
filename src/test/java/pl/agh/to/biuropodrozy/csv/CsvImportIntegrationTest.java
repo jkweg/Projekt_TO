@@ -227,4 +227,20 @@ class CsvImportIntegrationTest {
         assertThat(summary.describe()).contains("umowy: 2");
         assertThat(agencies.findAll()).extracting(TravelAgency::getId).containsExactly(agencyId);
     }
+
+    @Test
+    void fileWithOnlyHeaderIsRejectedBecauseItWouldDeleteAllData() {
+        createScenario();
+        List<String> before = businessState();
+        String headerOnly = CsvLayout.BOM + String.join(",", CsvLayout.HEADER) + "\r\n";
+
+        assertThatThrownBy(() -> importer.preview(headerOnly))
+                .isInstanceOf(CsvImportException.class)
+                .hasMessageContaining("Plik nie zawiera żadnych rekordów");
+        assertThatThrownBy(() -> importer.replaceAllData(headerOnly))
+                .isInstanceOf(CsvImportException.class)
+                .hasMessageContaining("Plik nie zawiera żadnych rekordów");
+
+        assertThat(businessState()).containsExactlyElementsOf(before);
+    }
 }

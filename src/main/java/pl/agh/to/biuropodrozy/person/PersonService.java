@@ -1,6 +1,9 @@
 package pl.agh.to.biuropodrozy.person;
 
+import java.text.Collator;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pl.agh.to.biuropodrozy.common.EntityInUseException;
@@ -19,8 +22,17 @@ public class PersonService {
         this.people = people;
     }
 
+    /**
+     * Osoby w kolejności alfabetycznej według nazwiska i imienia z uwzględnieniem polskich liter
+     * (np. „Łukasik” po „Lis”, a przed „Mazur”). Baza porównuje znaki według kodów, dlatego sortujemy tutaj.
+     */
     public List<Person> findAll() {
-        return people.findAllByOrderByLastNameAscFirstNameAscIdAsc();
+        Collator polish = Collator.getInstance(Locale.of("pl", "PL"));
+        Comparator<Person> alphabetical = Comparator
+                .comparing(Person::getLastName, polish)
+                .thenComparing(Person::getFirstName, polish)
+                .thenComparing(Person::getId);
+        return people.findAll().stream().sorted(alphabetical).toList();
     }
 
     public Person get(Long id) {

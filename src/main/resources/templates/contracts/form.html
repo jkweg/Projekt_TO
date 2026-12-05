@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${editedId != null} ? 'Edycja umowy' : 'Nowa umowa')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('contracts')}"></header>
+<main>
+    <h1 th:text="${editedId != null} ? 'Edycja umowy' : 'Nowa umowa'">Nowa umowa</h1>
+
+    <form method="post" th:object="${form}"
+          th:action="${editedId != null} ? @{/contracts/{id}(id=${editedId})} : @{/contracts}">
+        <div th:replace="~{fragments/layout :: formErrors}"></div>
+
+        <section class="panel">
+            <h2 style="margin-top: 0">Dane umowy</h2>
+            <div class="form-grid">
+                <div>
+                    <label for="number">Numer umowy</label>
+                    <input type="text" th:field="*{number}" maxlength="50" th:errorclass="invalid">
+                </div>
+                <div>
+                    <label for="agencyId">Biuro podróży</label>
+                    <select th:field="*{agencyId}" th:errorclass="invalid">
+                        <option value="">— wybierz biuro —</option>
+                        <option th:each="agency : ${agencies}" th:value="${agency.id}" th:text="${agency.name}">Biuro</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="holidayType">Rodzaj wypoczynku</label>
+                    <select th:field="*{holidayType}" th:errorclass="invalid">
+                        <option value="" data-place-label="">— wybierz rodzaj —</option>
+                        <option th:each="type : ${holidayTypes}" th:value="${type}" th:text="${type.displayName()}"
+                                th:attr="data-place-label=${type.placeLabel()}">All Inclusive</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="clientId">Klient (podpisuje umowę)</label>
+                    <select th:field="*{clientId}" th:errorclass="invalid">
+                        <option value="">— wybierz klienta —</option>
+                        <option th:each="person : ${people}" th:value="${person.id}"
+                                th:text="${person.lastName} + ' ' + ${person.firstName}">Kowalska Anna</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="startDate">Data rozpoczęcia</label>
+                    <input type="date" th:field="*{startDate}" th:errorclass="invalid">
+                </div>
+                <div>
+                    <label for="endDate">Data zakończenia</label>
+                    <input type="date" th:field="*{endDate}" th:errorclass="invalid">
+                </div>
+                <div>
+                    <label for="place" id="placeLabel"
+                           th:text="*{holidayType != null} ? *{holidayType.placeLabel()} : 'Miejsce wypoczynku / port rozpoczęcia rejsu'">Miejsce</label>
+                    <input type="text" th:field="*{place}" maxlength="150" th:errorclass="invalid">
+                </div>
+                <div>
+                    <label for="basePrice">Cena bazowa (zł)</label>
+                    <input type="number" th:field="*{basePrice}" min="0" step="0.01" th:errorclass="invalid">
+                </div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2 style="margin-top: 0">Osoby towarzyszące</h2>
+            <p class="muted">Zaznacz osoby, które jadą z klientem. Klient nie może być jednocześnie osobą towarzyszącą.</p>
+            <p class="muted" th:if="${people.isEmpty()}">Brak osób. Najpierw dodaj osoby na stronie „Osoby”.</p>
+            <div class="checkbox-list">
+                <label th:each="person : ${people}">
+                    <input type="checkbox" th:field="*{companionIds}" th:value="${person.id}">
+                    <span th:text="${person.lastName} + ' ' + ${person.firstName}">Kowalski Jan</span>
+                </label>
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2 style="margin-top: 0">Usługi</h2>
+            <p class="muted">Podaj liczbę jednostek usługi wliczonych w cenę bazową lub dodatkowo płatnych
+                (puste pole lub 0 oznacza brak). Nowa pozycja dostaje bieżącą cenę z cennika; pozycja zapisana
+                wcześniej zachowuje swoją cenę, zmienia się tylko ilość.</p>
+            <p class="muted" th:if="*{items.isEmpty()}">Brak usług z ceną. Usługi i ceny ustawisz na stronie
+                „Usługi i cennik”.</p>
+            <div class="table-wrap" th:unless="*{items.isEmpty()}">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>Usługa</th>
+                        <th>Cena jednostkowa</th>
+                        <th>W cenie (ilość)</th>
+                        <th>Dodatkowo płatna (ilość)</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="row, stat : *{items}">
+                        <td>
+                            <span th:text="${row.serviceName}">Fitness</span>
+                            <input type="hidden" th:field="*{items[__${stat.index}__].serviceId}">
+                            <input type="hidden" th:field="*{items[__${stat.index}__].serviceName}">
+                            <input type="hidden" th:field="*{items[__${stat.index}__].priceInfo}">
+                        </td>
+                        <td class="muted" th:text="${row.priceInfo}">cennik: 50,00 zł</td>
+                        <td>
+                            <input type="number" class="qty" min="0" max="9999" step="1"
+                                   th:field="*{items[__${stat.index}__].includedQuantity}" th:errorclass="invalid"
+                                   th:attr="aria-label=${row.serviceName} + ' w cenie'">
+                        </td>
+                        <td>
+                            <input type="number" class="qty" min="0" max="9999" step="1"
+                                   th:field="*{items[__${stat.index}__].extraQuantity}" th:errorclass="invalid"
+                                   th:attr="aria-label=${row.serviceName} + ' dodatkowo płatna'">
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <div class="form-actions">
+            <button type="submit" th:text="${editedId != null} ? 'Zapisz zmiany' : 'Zawrzyj umowę'">Zawrzyj umowę</button>
+            <a class="button secondary"
+               th:href="${editedId != null} ? @{/contracts/{id}(id=${editedId})} : @{/contracts}">Anuluj</a>
+        </div>
+    </form>
+</main>
+<script>
+    // Etykieta pola miejsca zależy od rodzaju wypoczynku: dla rejsu jest to port rozpoczęcia.
+    (function () {
+        const type = document.getElementById('holidayType');
+        const label = document.getElementById('placeLabel');
+        type.addEventListener('change', function () {
+            const option = type.options[type.selectedIndex];
+            label.textContent = option.dataset.placeLabel || 'Miejsce wypoczynku / port rozpoczęcia rejsu';
+        });
+    })();
+</script>
+</body>
+</html>
