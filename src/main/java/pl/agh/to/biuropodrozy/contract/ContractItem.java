@@ -1,5 +1,17 @@
 package pl.agh.to.biuropodrozy.contract;
 
+import jakarta.persistence.CheckConstraint;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.util.Objects;
 import pl.agh.to.biuropodrozy.catalog.TravelService;
@@ -11,18 +23,51 @@ import pl.agh.to.biuropodrozy.common.MoneyRules;
  * <p>Pozycja przechowuje nazwę i cenę jednostkową z chwili wyboru usługi. Późniejsza zmiana
  * cennika lub nazwy w katalogu nie zmienia więc należności z zawartej umowy.
  * Pozycje tworzy wyłącznie {@link TravelContract#addItem}, który pobiera cenę z cennika.
+ * Klasa nie ma metody zmieniającej cenę: z zewnątrz można zmienić tylko ilość, i to przez umowę.
  */
+@Entity
+@Table(name = "contract_item", check = {
+        @CheckConstraint(name = "ck_contract_item_quantity",
+                constraint = "quantity between 1 and " + ContractItem.MAX_QUANTITY),
+        @CheckConstraint(name = "ck_contract_item_price", constraint = "agreed_unit_price >= 0")
+})
 public class ContractItem {
 
     public static final int MAX_QUANTITY = 9_999;
 
-    private final TravelService service;
-    private final String serviceName;
-    private final BigDecimal agreedUnitPrice;
-    private final ItemCharge charge;
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "contract_id", nullable = false)
+    private TravelContract contract;
+
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "service_id", nullable = false)
+    private TravelService service;
+
+    @Column(name = "service_name", nullable = false, length = TravelService.NAME_MAX_LENGTH)
+    private String serviceName;
+
+    @Column(name = "agreed_unit_price", nullable = false,
+            precision = MoneyRules.PRECISION, scale = MoneyRules.SCALE)
+    private BigDecimal agreedUnitPrice;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private ItemCharge charge;
+
+    @Column(nullable = false)
     private int quantity;
 
-    ContractItem(TravelService service, BigDecimal agreedUnitPrice, int quantity, ItemCharge charge) {
+    /** Wymagany przez JPA. */
+    protected ContractItem() {
+    }
+
+    ContractItem(TravelContract contract, TravelService service, BigDecimal agreedUnitPrice,
+                 int quantity, ItemCharge charge) {
+        this.contract = Objects.requireNonNull(contract, "Pozycja musi należeć do umowy.");
         this.service = Objects.requireNonNull(service, "Pozycja umowy musi wskazywać usługę.");
         this.serviceName = service.getName();
         this.agreedUnitPrice = MoneyRules.requireNonNegativeAmount(agreedUnitPrice, "Cena jednostkowa");
@@ -50,6 +95,10 @@ public class ContractItem {
 
     public boolean isIncludedInPrice() {
         return charge == ItemCharge.INCLUDED;
+    }
+
+    public Long getId() {
+        return id;
     }
 
     public TravelService getService() {

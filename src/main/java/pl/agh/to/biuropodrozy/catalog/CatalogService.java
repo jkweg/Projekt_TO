@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pl.agh.to.biuropodrozy.common.EntityInUseException;
 import pl.agh.to.biuropodrozy.common.NotFoundException;
 
 /**
@@ -56,10 +57,15 @@ public class CatalogService {
 
     /**
      * Usuwa usługę razem z jej pozycją cennika, bo cena bez usługi nie ma znaczenia.
+     * Usługi zamówionej w umowie nie można usunąć: pozycja umowy wskazuje usługę z katalogu.
      */
     @Transactional
     public void deleteService(Long id) {
         TravelService service = getService(id);
+        List<String> contractNumbers = services.findNumbersOfContractsWithService(id);
+        if (!contractNumbers.isEmpty()) {
+            throw new EntityInUseException("usługa „" + service.getName() + "”", contractNumbers);
+        }
         priceList.findByServiceId(id).ifPresent(priceList::delete);
         services.delete(service);
     }

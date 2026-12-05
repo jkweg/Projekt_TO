@@ -3,6 +3,7 @@ package pl.agh.to.biuropodrozy.person;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pl.agh.to.biuropodrozy.common.EntityInUseException;
 import pl.agh.to.biuropodrozy.common.NotFoundException;
 
 /**
@@ -39,8 +40,16 @@ public class PersonService {
         return person;
     }
 
+    /**
+     * Usuwa osobę, jeśli nie uczestniczy w żadnej umowie (ani jako klient, ani jako osoba towarzysząca).
+     */
     @Transactional
     public void delete(Long id) {
-        people.delete(get(id));
+        Person person = get(id);
+        List<String> contractNumbers = people.findNumbersOfContractsWithParticipant(id);
+        if (!contractNumbers.isEmpty()) {
+            throw new EntityInUseException("osoba „" + person.fullName() + "”", contractNumbers);
+        }
+        people.delete(person);
     }
 }

@@ -7,6 +7,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import pl.agh.to.biuropodrozy.DatabaseCleaner;
 import pl.agh.to.biuropodrozy.common.NotFoundException;
 
 /**
@@ -14,6 +16,7 @@ import pl.agh.to.biuropodrozy.common.NotFoundException;
  * a odczyt odbywa się w nowym kontekście, czyli rzeczywiście z bazy.
  */
 @SpringBootTest
+@Import(DatabaseCleaner.class)
 class TravelAgencyServiceIntegrationTest {
 
     @Autowired
@@ -22,9 +25,12 @@ class TravelAgencyServiceIntegrationTest {
     @Autowired
     private TravelAgencyRepository repository;
 
+    @Autowired
+    private DatabaseCleaner databaseCleaner;
+
     @BeforeEach
     void cleanDatabase() {
-        repository.deleteAll();
+        databaseCleaner.clean();
     }
 
     @Test

@@ -1,10 +1,30 @@
 package pl.agh.to.biuropodrozy.contract;
 
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.CheckConstraint;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import pl.agh.to.biuropodrozy.agency.TravelAgency;
 import pl.agh.to.biuropodrozy.catalog.PriceListEntry;
 import pl.agh.to.biuropodrozy.catalog.TravelService;
@@ -20,21 +40,79 @@ import pl.agh.to.biuropodrozy.person.Person;
  * i osobą towarzyszącą na innej, ale w obrębie jednej umowy występuje tylko raz.
  *
  * <p>Należność = cena bazowa + suma (ilość × uzgodniona cena) pozycji dodatkowo płatnych.
+ * Należność nie jest zapisywana w bazie: zawsze wynika z ceny bazowej i pozycji,
+ * więc nie może się z nimi rozjechać.
  */
+@Entity
+@Table(name = "travel_contract",
+        uniqueConstraints = @UniqueConstraint(name = "uk_travel_contract_number", columnNames = "contract_number"),
+        check = {
+                @CheckConstraint(name = "ck_travel_contract_dates", constraint = "end_date >= start_date"),
+                @CheckConstraint(name = "ck_travel_contract_base_price", constraint = "base_price >= 0")
+        })
 public class TravelContract {
 
     public static final int NUMBER_MAX_LENGTH = 50;
     public static final int PLACE_MAX_LENGTH = 150;
 
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "contract_number", nullable = false, length = NUMBER_MAX_LENGTH)
     private String number;
+
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "agency_id", nullable = false)
     private TravelAgency agency;
+
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "client_id", nullable = false)
     private Person client;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "holiday_type", nullable = false, length = 30)
     private HolidayType holidayType;
-    private TravelPeriod period;
+
+    @Column(name = "start_date", nullable = false)
+    private LocalDate startDate;
+
+    @Column(name = "end_date", nullable = false)
+    private LocalDate endDate;
+
+    @Column(nullable = false, length = PLACE_MAX_LENGTH)
     private String place;
+
+    @Column(name = "base_price", nullable = false, precision = MoneyRules.PRECISION, scale = MoneyRules.SCALE)
     private BigDecimal basePrice;
-    private final List<Person> companions = new ArrayList<>();
-    private final List<ContractItem> items = new ArrayList<>();
+
+    /**
+     * Tabela łącząca contract_companion; para (umowa, osoba) jest unikalna.
+     * Zbiór, a nie lista z kolumną kolejności: zmiana składu lub kolejności osób nie przepisuje
+     * wierszy pozycja po pozycji, więc nie narusza unikalności pary. Po odczycie z bazy osoby
+     * są uporządkowane alfabetycznie; w pamięci zachowują kolejność dodania.
+     */
+    @ManyToMany
+    @JoinTable(name = "contract_companion",
+            joinColumns = @JoinColumn(name = "contract_id"),
+            inverseJoinColumns = @JoinColumn(name = "person_id"),
+            uniqueConstraints = @UniqueConstraint(name = "uk_contract_companion",
+                    columnNames = {"contract_id", "person_id"}))
+    @OrderBy("lastName ASC, firstName ASC, id ASC")
+    private Set<Person> companions = new LinkedHashSet<>();
+
+    /**
+     * Pozycje żyją tylko w umowie: zapis i usunięcie umowy obejmuje jej pozycje.
+     * Zbiór, bo umowa jest wczytywana razem z osobami towarzyszącymi w jednym zapytaniu;
+     * lista bez kolumny kolejności powtarzałaby wtedy pozycje dla każdej osoby.
+     */
+    @OneToMany(mappedBy = "contract", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id ASC")
+    private Set<ContractItem> items = new LinkedHashSet<>();
+
+    /** Wymagany przez JPA. */
+    protected TravelContract() {
+    }
 
     public TravelContract(String number, TravelAgency agency, Person client, HolidayType holidayType,
                           TravelPeriod period, String place, BigDecimal basePrice) {
@@ -50,7 +128,15 @@ public class TravelContract {
     // --- Dane umowy ---
 
     public void changeNumber(String newNumber) {
-        this.number = TextRules.requireText(newNumber, "Numer umowy", NUMBER_MAX_LENGTH);
+        this.number = validNumber(newNumber);
+    }
+
+    /**
+     * Numer umowy po walidacji (bez skrajnych spacji). Pozwala sprawdzić unikalność numeru
+     * przed zmianą zarządzanej encji.
+     */
+    public static String validNumber(String number) {
+        return TextRules.requireText(number, "Numer umowy", NUMBER_MAX_LENGTH);
     }
 
     public void assignAgency(TravelAgency newAgency) {
@@ -76,7 +162,9 @@ public class TravelContract {
 
     /** Zmiana terminu nie zmienia cen zapisanych na pozycjach umowy. */
     public void reschedule(TravelPeriod newPeriod) {
-        this.period = required(newPeriod, "Termin");
+        required(newPeriod, "Termin");
+        this.startDate = newPeriod.startDate();
+        this.endDate = newPeriod.endDate();
     }
 
     public void changePlace(String newPlace) {
@@ -126,11 +214,31 @@ public class TravelContract {
         }
     }
 
+    /**
+     * Ustala jednocześnie klienta i osoby towarzyszące (edycja umowy). Pozwala np. zamienić role
+     * klienta i osoby towarzyszącej. Przy błędzie klient i lista osób zostają bez zmian.
+     */
+    public void changeParticipants(Person newClient, List<Person> newCompanions) {
+        required(newClient, "Klient");
+        Person previousClient = client;
+        List<Person> previousCompanions = List.copyOf(companions);
+        companions.clear();
+        try {
+            this.client = newClient;
+            replaceCompanions(newCompanions);
+        } catch (RuntimeException e) {
+            this.client = previousClient;
+            companions.clear();
+            companions.addAll(previousCompanions);
+            throw e;
+        }
+    }
+
     public boolean isSolo() {
         return companions.isEmpty();
     }
 
-    /** Wszyscy uczestnicy: najpierw klient, potem osoby towarzyszące w kolejności dodania. */
+    /** Wszyscy uczestnicy: najpierw klient, potem osoby towarzyszące (kolejność jak w {@link #getCompanions()}). */
     public List<Person> participants() {
         List<Person> all = new ArrayList<>();
         all.add(client);
@@ -147,15 +255,23 @@ public class TravelContract {
     public ContractItem addItem(PriceListEntry currentPrice, int quantity, ItemCharge charge) {
         required(currentPrice, "Pozycja cennika");
         TravelService service = currentPrice.getService();
-        boolean duplicate = items.stream().anyMatch(item ->
-                sameService(item.getService(), service) && item.getCharge() == charge);
-        if (duplicate) {
+        if (findItem(service, charge) != null) {
             throw new IllegalArgumentException("Usługa „" + service.getName()
                     + "” z tym sposobem rozliczenia jest już na umowie; zmień jej ilość.");
         }
-        ContractItem item = new ContractItem(service, currentPrice.getUnitPrice(), quantity, charge);
+        ContractItem item = new ContractItem(this, service, currentPrice.getUnitPrice(), quantity, charge);
         items.add(item);
         return item;
+    }
+
+    /**
+     * Zwraca pozycję tej usługi z danym sposobem rozliczenia albo {@code null}, jeśli jej nie ma.
+     */
+    public ContractItem findItem(TravelService service, ItemCharge charge) {
+        return items.stream()
+                .filter(item -> sameService(item.getService(), service) && item.getCharge() == charge)
+                .findFirst()
+                .orElse(null);
     }
 
     public void changeItemQuantity(ContractItem item, int newQuantity) {
@@ -180,6 +296,10 @@ public class TravelContract {
 
     // --- Odczyt ---
 
+    public Long getId() {
+        return id;
+    }
+
     public String getNumber() {
         return number;
     }
@@ -197,7 +317,7 @@ public class TravelContract {
     }
 
     public TravelPeriod getPeriod() {
-        return period;
+        return new TravelPeriod(startDate, endDate);
     }
 
     public String getPlace() {
@@ -209,11 +329,11 @@ public class TravelContract {
     }
 
     public List<Person> getCompanions() {
-        return Collections.unmodifiableList(companions);
+        return List.copyOf(companions);
     }
 
     public List<ContractItem> getItems() {
-        return Collections.unmodifiableList(items);
+        return List.copyOf(items);
     }
 
     // --- Pomocnicze ---
@@ -230,8 +350,9 @@ public class TravelContract {
     }
 
     /**
-     * Osoby zapisane w bazie porównujemy po identyfikatorze, nowe obiekty po referencji.
-     * Dwie różne osoby o tym samym imieniu i nazwisku są więc rozróżniane.
+     * Osoby zapisane w bazie porównujemy po identyfikatorze (ta sama osoba może być wczytana
+     * jako dwa różne obiekty), nowe obiekty po referencji. Dwie różne osoby o tym samym
+     * imieniu i nazwisku są więc rozróżniane.
      */
     private static boolean samePerson(Person a, Person b) {
         if (a == b) {

@@ -3,6 +3,7 @@ package pl.agh.to.biuropodrozy.agency;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pl.agh.to.biuropodrozy.common.EntityInUseException;
 import pl.agh.to.biuropodrozy.common.NotFoundException;
 
 /**
@@ -39,8 +40,16 @@ public class TravelAgencyService {
         return agency;
     }
 
+    /**
+     * Usuwa biuro, jeśli nie zawarło żadnej umowy. Biuro z umowami zostaje, a komunikat podaje ich numery.
+     */
     @Transactional
     public void delete(Long id) {
-        agencies.delete(get(id));
+        TravelAgency agency = get(id);
+        List<String> contractNumbers = agencies.findNumbersOfContractsWithAgency(id);
+        if (!contractNumbers.isEmpty()) {
+            throw new EntityInUseException("biuro „" + agency.getName() + "”", contractNumbers);
+        }
+        agencies.delete(agency);
     }
 }
