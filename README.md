@@ -84,6 +84,7 @@ Kod jest pogrupowany według funkcji w pakiecie `pl.agh.to.biuropodrozy`:
 | `catalog` | usługi i cennik |
 | `contract` | umowy, uczestnicy, pozycje i należność |
 | `csv` | eksport i import wszystkich danych |
+| `common` | elementy wspólne modelu: klasa bazowa `NamedEntity` biura i usługi, reguły tekstu i kwot, wyjątki |
 | `web` | wspólne elementy widoków: formatowanie kwot i dat, komunikaty, strona 404 |
 
 Szablony stron są w `src/main/resources/templates`, style w `src/main/resources/static/css`.
@@ -121,7 +122,7 @@ Pełny opis formatu z przykładem: [docs/format-csv.md](docs/format-csv.md).
 
 ## Testy
 
-`.\gradlew.bat clean test` uruchamia 172 testy:
+`.\gradlew.bat clean test` uruchamia 173 testy (78 jednostkowych, 59 integracyjnych, 36 kontrolerów):
 
 - testy jednostkowe modelu bez Springa (np. `TravelContractTest`, przykład 2400 zł + 2 × 50 zł = 2500 zł);
 - testy integracyjne serwisów z bazą H2 w pamięci (zapis, ponowny odczyt, transakcje, CSV);

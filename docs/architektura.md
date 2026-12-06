@@ -17,8 +17,8 @@ Aplikacja jest monolitem Spring Boot z kodem pogrupowanym według funkcji (`agen
 Zależności biegną w jedną stronę: widok → kontroler → serwis → model i repozytorium. Pakiet `contract`
 korzysta z `agency`, `person` i `catalog`, ale nie odwrotnie. Zapytania „czy obiekt występuje w umowach”
 są zapisane w JPQL w repozytoriach biur, osób i usług, aby te pakiety nie zależały od pakietu umów.
-Pakiet `web` zawiera elementy wspólne dla widoków (formatowanie kwot i dat, komunikaty, obsługa błędów)
-i nie zależy od żadnego pakietu funkcji.
+Pakiet `web` zawiera elementy wspólne dla widoków (formatowanie kwot i dat, komunikaty, obsługa błędów);
+z pakietów funkcji korzysta tylko z rekordu `TravelPeriod`, aby liczba dni terminu była liczona w jednym miejscu.
 
 ```mermaid
 flowchart LR
@@ -40,8 +40,7 @@ classDiagram
     direction LR
 
     class TravelAgency {
-        -Long id
-        -String name
+        +getName() String
         +rename(String)
     }
     class Person {
@@ -52,8 +51,7 @@ classDiagram
         +fullName() String
     }
     class TravelService {
-        -Long id
-        -String name
+        +getName() String
         +rename(String)
     }
     class PriceListEntry {
@@ -73,7 +71,6 @@ classDiagram
         +addCompanion(Person)
         +replaceCompanions(List~Person~)
         +isSolo() boolean
-        +participants() List~Person~
         +addItem(PriceListEntry, int, ItemCharge) ContractItem
         +restoreItem(TravelService, String, BigDecimal, int, ItemCharge) ContractItem
         +changeItemQuantity(ContractItem, int)
@@ -124,10 +121,34 @@ classDiagram
     TravelContract ..> PriceListEntry : addItem() kopiuje cenę
 ```
 
+`TravelAgency` i `TravelService` dziedziczą identyfikator, nazwę i metody `getName`, `rename` po klasie
+`NamedEntity` (diagram dziedziczenia poniżej).
+
 ## Dziedziczenie i interfejsy
 
 ```mermaid
 classDiagram
+    class NamedEntity {
+        <<abstract>>
+        -Long id
+        -String name
+        +getId() Long
+        +getName() String
+        +rename(String)
+        #nameLabel()* String
+        #nameMaxLength()* int
+    }
+    class TravelAgency {
+        #nameLabel() String
+        #nameMaxLength() int
+    }
+    class TravelService {
+        #nameLabel() String
+        #nameMaxLength() int
+    }
+    NamedEntity <|-- TravelAgency
+    NamedEntity <|-- TravelService
+
     class JpaRepository {
         <<interface>>
     }
@@ -158,6 +179,12 @@ classDiagram
     RuntimeException <|-- CsvImportException
 ```
 
+`TravelAgency` i `TravelService` dziedziczą po abstrakcyjnej klasie `NamedEntity` (`@MappedSuperclass`):
+identyfikator, nazwę i metodę `rename` mają wspólne, a etykietę pola w komunikatach i limit długości podają
+same (`nameLabel()`, `nameMaxLength()`). Każda encja ma własną tabelę; ograniczenia kolumny `name` ustawia
+`@AttributeOverride` (biuro do 200 znaków, usługa do 150 znaków i unikalna), więc schemat bazy jest taki sam
+jak przy osobnych polach.
+
 Repozytoria są interfejsami rozszerzającymi `JpaRepository`; implementację tworzy Spring Data na podstawie
 nazw metod (np. `existsByNumberIgnoreCase`) i adnotacji `@Query` lub `@EntityGraph`. Własne wyjątki
 dziedziczą po `RuntimeException`, dzięki czemu przerywają transakcję i są obsługiwane w kontrolerach.
@@ -168,6 +195,7 @@ dziedziczą po `RuntimeException`, dzięki czemu przerywają transakcję i są o
 
 | Klasa | Odpowiedzialność | Powiązania |
 |---|---|---|
+| `NamedEntity` | Abstrakcyjna klasa bazowa encji opisanych nazwą: identyfikator, nazwa sprawdzana przed każdą zmianą, `rename`. | Dziedziczą po niej `TravelAgency` i `TravelService`. |
 | `TravelAgency` | Biuro podróży: nazwa wymagana, do 200 znaków. | Jedno biuro zawiera wiele umów. |
 | `Person` | Osoba: imię i nazwisko. Nie ma pola „rola”: to, czy osoba jest klientem, czy osobą towarzyszącą, wynika z jej powiązania z konkretną umową. | Klient umowy (`client`) lub osoba towarzysząca (`companions`). |
 | `TravelService` | Usługa z katalogu, np. fitness, nocleg, wycieczka. Nazwa unikalna bez względu na wielkość liter. | Może mieć jedną pozycję cennika. Wskazywana przez pozycje umów. |
@@ -190,7 +218,7 @@ dziedziczą po `RuntimeException`, dzięki czemu przerywają transakcję i są o
 | `CsvDataReader` | Odczyt i pełna walidacja pliku bez dostępu do bazy; buduje obiekty dziedziny i ich powiązania. |
 | `CsvImportService` | Podgląd importu (`preview`) i transakcyjne zastąpienie danych (`replaceAllData`). |
 | `*Controller` | Strony aplikacji. Wzorzec POST → przekierowanie → GET z komunikatem (`FlashMessages`). |
-| `ViewFormat` | Formatowanie w widokach: „2 500,00 zł”, „10.07.2027”, termin z liczbą dni. |
+| `ViewFormat` | Formatowanie w widokach: „2 500,00 zł”, „10.07.2027”, termin z liczbą dni (`period(TravelPeriod)` korzysta z `TravelPeriod.days()`). |
 | `WebExceptionHandler` | Strona 404 dla nieistniejącego obiektu, komunikat dla zbyt dużego pliku. |
 | `TextRules`, `MoneyRules` | Wspólne reguły tekstu (wymagany, przycięty, limit długości) i kwot (nieujemne, grosze, zakres `DECIMAL(12,2)`). |
 
@@ -203,11 +231,13 @@ dziedziczą po `RuntimeException`, dzięki czemu przerywają transakcję i są o
   i `changeQuantity` w `ContractItem` są pakietowe, więc pozycję tworzy i zmienia wyłącznie `TravelContract`.
 - **Typy wartości.** `TravelPeriod` (rekord) pilnuje poprawności terminu. Enumy z polami i metodami
   (`HolidayType.placeLabel()`) zastępują instrukcje warunkowe w widokach.
-- **Dziedziczenie interfejsów.** Repozytoria rozszerzają `JpaRepository`. Wyjątki dziedziczą
-  po `RuntimeException`.
+- **Dziedziczenie i polimorfizm.** `TravelAgency` i `TravelService` rozszerzają abstrakcyjną klasę
+  `NamedEntity`; wspólna metoda `rename` wywołuje metody abstrakcyjne `nameLabel()` i `nameMaxLength()`,
+  które każda podklasa implementuje po swojemu (metoda szablonowa). Repozytoria rozszerzają `JpaRepository`,
+  a wyjątki dziedziczą po `RuntimeException`.
 - **Wstrzykiwanie zależności.** Serwisy i kontrolery dostają zależności przez konstruktor.
-- **Tożsamość encji.** Osoby i usługi są porównywane referencją albo identyfikatorem (`samePerson`,
-  `sameService`), więc ta sama osoba wczytana z bazy jako osobny obiekt jest rozpoznana poprawnie,
+- **Tożsamość encji.** Osoby i usługi są porównywane referencją albo identyfikatorem (prywatna metoda
+  `TravelContract.sameEntity`), bez nadpisywania `equals` i `hashCode` w encjach, więc ta sama osoba wczytana z bazy jako osobny obiekt jest rozpoznana poprawnie,
   a dwie różne osoby o tym samym imieniu i nazwisku są rozróżniane.
 
 ## Źródło cen i należność
@@ -227,8 +257,8 @@ dziedziczą po `RuntimeException`, dzięki czemu przerywają transakcję i są o
    i pozycje płatne. Suma nie jest zapisywana w bazie, więc nie może się rozjechać z pozycjami.
 5. Wszystkie kwoty to `BigDecimal` w PLN z dokładnością do grosza; baza przechowuje `DECIMAL(12,2)`.
 
-Przykład z testów: baza 2400 zł + wycieczka w cenie + 2 × fitness po 50 zł = **2500,00 zł**.
-Po podwyżce fitnessu do 80 zł ta umowa nadal kosztuje 2500,00 zł
+Przykład z opisu projektu: baza 2400 zł + wycieczka w cenie + 2 × fitness po 50 zł = **2500,00 zł**
+(`TravelContractTest.Amounts.exampleFromSpecificationCosts2500`). Po podwyżce fitnessu do 80 zł ta umowa nadal kosztuje 2500,00 zł
 (`TravelContractTest.Amounts.catalogPriceRiseDoesNotChangeConcludedContract`).
 
 ## Transakcje i odczyt danych

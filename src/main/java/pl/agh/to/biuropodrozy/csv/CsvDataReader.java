@@ -266,10 +266,14 @@ public final class CsvDataReader {
             if (id > 0) {
                 return id;
             }
+            throw invalidId(column, value);
         } catch (NumberFormatException e) {
-            // komunikat poniżej
+            throw invalidId(column, value);
         }
-        throw new IllegalArgumentException("kolumna „" + column.header()
+    }
+
+    private static IllegalArgumentException invalidId(Column column, String value) {
+        return new IllegalArgumentException("kolumna „" + column.header()
                 + "” musi zawierać dodatnią liczbę całkowitą, a zawiera „" + value + "”.");
     }
 

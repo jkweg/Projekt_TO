@@ -27,12 +27,12 @@
             <dd th:text="${contract.client.fullName()}">Anna Kowalska</dd>
             <dt>Osoby towarzyszące</dt>
             <dd>
-                <span th:if="${contract.companions.isEmpty()}">Brak osób towarzyszących</span>
-                <span th:unless="${contract.companions.isEmpty()}"
+                <span th:if="${contract.isSolo()}">Brak osób towarzyszących</span>
+                <span th:unless="${contract.isSolo()}"
                       th:text="${#strings.listJoin(contract.companions.![fullName()], ', ')}">Jan Kowalski</span>
             </dd>
             <dt>Termin</dt>
-            <dd th:text="${@fmt.period(contract.period.startDate(), contract.period.endDate())}">10.07.2027 – 17.07.2027</dd>
+            <dd th:text="${@fmt.period(contract.period)}">10.07.2027 – 17.07.2027</dd>
             <dt th:text="${contract.holidayType.placeLabel()}">Port rozpoczęcia rejsu</dt>
             <dd th:text="${contract.place}">Gdynia</dd>
             <dt>Cena bazowa</dt>

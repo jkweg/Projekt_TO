@@ -105,7 +105,7 @@ class ContractServiceIntegrationTest {
         return jdbc.queryForObject("select count(*) from " + table, Integer.class);
     }
 
-    // --- Punkt 4: ponowny odczyt z bazy i ceny historyczne ---
+    // --- Ponowny odczyt z bazy i ceny historyczne ---
 
     @Test
     void createdContractIsReadBackFromDatabaseWithParticipantsItemsAndTotal() {
@@ -159,7 +159,7 @@ class ContractServiceIntegrationTest {
         assertThat(contracts.get(id).totalAmount()).isEqualTo(new BigDecimal("2500.00"));
     }
 
-    // --- Odczyt umowy z kilkoma osobami towarzyszącymi i pozycjami (uwaga 1 z recenzji kroku 5) ---
+    // --- Odczyt umów z kilkoma osobami towarzyszącymi i pozycjami ---
 
     @Test
     void contractWithSeveralCompanionsAndItemsIsReadWithoutDuplicatedItems() {
@@ -194,7 +194,7 @@ class ContractServiceIntegrationTest {
                 .containsExactly(new BigDecimal("2500.00"), new BigDecimal("2690.00"));
     }
 
-    // --- Edycja składu osób towarzyszących (uwaga 2 z recenzji kroku 5) ---
+    // --- Edycja składu osób towarzyszących ---
 
     @Test
     void reorderingCompanionsIsSavedWithoutConstraintViolation() {
@@ -223,7 +223,7 @@ class ContractServiceIntegrationTest {
                 .containsExactly(piotrId, ewaId);
     }
 
-    // --- Punkt 1: unikalny numer ---
+    // --- Unikalny numer ---
 
     @Test
     void duplicateNumberIsRejectedWithReadableMessage() {
@@ -256,7 +256,7 @@ class ContractServiceIntegrationTest {
         assertThat(count("travel_contract")).isEqualTo(1);
     }
 
-    // --- Punkt 5: błąd przy edycji wycofuje całą zmianę ---
+    // --- Błąd przy edycji wycofuje całą zmianę ---
 
     @Test
     void invalidItemDuringEditRollsBackWholeChangeInDatabase() {
@@ -364,7 +364,7 @@ class ContractServiceIntegrationTest {
         assertThat(count("contract_companion")).isZero();
     }
 
-    // --- Punkt 3: usunięcie umowy ---
+    // --- Usunięcie umowy ---
 
     @Test
     void deletingContractRemovesItemsAndParticipantLinksButKeepsPeopleServicesAndAgency() {
@@ -384,7 +384,7 @@ class ContractServiceIntegrationTest {
         assertThatThrownBy(() -> contracts.get(id)).isInstanceOf(NotFoundException.class);
     }
 
-    // --- Punkt 2: blokada usuwania danych użytych w umowie ---
+    // --- Blokada usuwania danych użytych w umowie ---
 
     @Test
     void agencyPeopleAndServiceUsedByContractCannotBeDeleted() {
@@ -428,7 +428,7 @@ class ContractServiceIntegrationTest {
                 .hasMessageContaining("M1/001, M1/002");
     }
 
-    // --- Punkt 6: ta sama osoba wczytana z bazy jako osobny obiekt ---
+    // --- Ta sama osoba wczytana z bazy jako osobny obiekt ---
 
     @Test
     void samePersonLoadedFromDatabaseAsSeparateObjectIsRecognizedById() {
@@ -449,7 +449,8 @@ class ContractServiceIntegrationTest {
                 .hasMessageContaining("jest już osobą towarzyszącą");
         assertThatThrownBy(() -> stored.changeClient(janLoadedAgain))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(stored.participants()).hasSize(2);
+        assertThat(stored.getClient().getId()).isEqualTo(annaId);
+        assertThat(stored.getCompanions()).extracting(Person::getId).containsExactly(janId);
     }
 
     @Test
@@ -470,7 +471,8 @@ class ContractServiceIntegrationTest {
 
         TravelContract stored = contracts.get(id);
         assertThat(stored.isSolo()).isTrue();
-        assertThat(stored.participants()).extracting(Person::fullName).containsExactly("Anna Kowalska");
+        assertThat(stored.getClient().fullName()).isEqualTo("Anna Kowalska");
+        assertThat(stored.getCompanions()).isEmpty();
         assertThat(stored.totalAmount()).isEqualTo(new BigDecimal("2400.00"));
     }
 
@@ -506,7 +508,7 @@ class ContractServiceIntegrationTest {
         assertThat(count("travel_contract")).isZero();
     }
 
-    // --- Punkty 7 i 8: ograniczenia bazy i brak zapisanej sumy ---
+    // --- Ograniczenia bazy i brak zapisanej sumy ---
 
     @Test
     void databaseChecksQuantityAndPricesAndDoesNotStoreTotal() {

@@ -5,9 +5,9 @@ import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import org.springframework.stereotype.Component;
+import pl.agh.to.biuropodrozy.contract.TravelPeriod;
 
 /**
  * Formatowanie wartości w widokach, np. {@code ${@fmt.money(contract.totalAmount())}}.
@@ -31,9 +31,10 @@ public class ViewFormat {
     }
 
     /** Termin wyjazdu z liczbą dni łącznie z dniem wyjazdu i powrotu, np. „10.07.2027 – 17.07.2027 (8 dni)”. */
-    public String period(LocalDate startDate, LocalDate endDate) {
-        long days = ChronoUnit.DAYS.between(startDate, endDate) + 1;
-        return date(startDate) + " – " + date(endDate) + " (" + days + (days == 1 ? " dzień)" : " dni)");
+    public String period(TravelPeriod period) {
+        long days = period.days();
+        return date(period.startDate()) + " – " + date(period.endDate())
+                + " (" + days + (days == 1 ? " dzień)" : " dni)");
     }
 
     /** DecimalFormat nie jest bezpieczny wątkowo, więc każde wywołanie dostaje własny obiekt. */
@@ -41,7 +42,6 @@ public class ViewFormat {
         DecimalFormatSymbols symbols = DecimalFormatSymbols.getInstance(Locale.of("pl", "PL"));
         symbols.setGroupingSeparator(NO_BREAK_SPACE);
         symbols.setDecimalSeparator(',');
-        DecimalFormat format = new DecimalFormat("#,##0.00", symbols);
-        return format;
+        return new DecimalFormat("#,##0.00", symbols);
     }
 }

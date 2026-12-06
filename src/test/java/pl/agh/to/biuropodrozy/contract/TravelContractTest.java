@@ -52,19 +52,18 @@ class TravelContractTest {
 
             assertThat(contract.isSolo()).isTrue();
             assertThat(contract.getCompanions()).isEmpty();
-            assertThat(contract.participants()).containsExactly(anna);
         }
 
         @Test
-        void groupTripListsClientFirstThenCompanions() {
+        void groupTripKeepsCompanionsInOrderOfAdding() {
             TravelContract contract = cruiseFor(anna, "2400");
 
             contract.addCompanion(jan);
             contract.addCompanion(piotr);
 
             assertThat(contract.isSolo()).isFalse();
+            assertThat(contract.getClient()).isSameAs(anna);
             assertThat(contract.getCompanions()).containsExactly(jan, piotr);
-            assertThat(contract.participants()).containsExactly(anna, jan, piotr);
         }
 
         @Test
@@ -94,21 +93,8 @@ class TravelContractTest {
 
             contract.addCompanion(new Person("Anna", "Kowalska"));
 
-            assertThat(contract.participants()).hasSize(2);
-        }
-
-        @Test
-        void companionCannotBecomeClientWithoutBeingRemovedFirst() {
-            TravelContract contract = cruiseFor(anna, "2400");
-            contract.addCompanion(jan);
-
-            assertThatThrownBy(() -> contract.changeClient(jan))
-                    .isInstanceOf(IllegalArgumentException.class);
-            assertThat(contract.getClient()).isSameAs(anna);
-
-            contract.removeCompanion(jan);
-            contract.changeClient(jan);
-            assertThat(contract.participants()).containsExactly(jan);
+            assertThat(contract.getCompanions()).hasSize(1);
+            assertThat(contract.isSolo()).isFalse();
         }
 
         @Test

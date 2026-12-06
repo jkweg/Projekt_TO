@@ -1,7 +1,7 @@
 # Mapa funkcji M1
 
 Wymaganie z opisu kamienia milowego → klasa i metoda, która je realizuje → test, który to sprawdza.
-Testy uruchamia `.\gradlew.bat clean test` (172 testy). Testy jednostkowe modelu działają bez Springa;
+Testy uruchamia `.\gradlew.bat clean test` (173 testy: 78 jednostkowych, 59 integracyjnych, 36 kontrolerów). Testy jednostkowe modelu działają bez Springa;
 testy integracyjne i kontrolerów używają bazy H2 w pamięci.
 
 ## Model obiektowy i bazodanowy
@@ -11,6 +11,7 @@ testy integracyjne i kontrolerów używają bazy H2 w pamięci.
 | Kompletny model biur, osób, usług, cennika i umów | Encje `TravelAgency`, `Person`, `TravelService`, `PriceListEntry`, `TravelContract`, `ContractItem`; enumy `HolidayType`, `ItemCharge`; rekord `TravelPeriod` | `TravelAgencyTest`, `PersonTest`, `CatalogModelTest`, `TravelContractTest`, `TravelPeriodAndHolidayTypeTest` |
 | Ograniczenia bazy (unikalny numer, ilość, ceny, daty) | Adnotacje `@UniqueConstraint`, `@CheckConstraint` w `TravelContract` i `ContractItem` | `ContractServiceIntegrationTest.databaseItselfEnforcesUniqueContractNumber`, `databaseChecksQuantityAndPricesAndDoesNotStoreTotal` |
 | Kwoty w PLN z dokładnością do grosza | `MoneyRules.requireNonNegativeAmount` | `MoneyRulesTest` (6 testów) |
+| Wspólna nazwa biura i usługi przy osobnych ograniczeniach tabel | `NamedEntity` (`@MappedSuperclass`, `rename`, `nameLabel`, `nameMaxLength`); `@AttributeOverride` w `TravelAgency` i `TravelService` | `NamedEntitySchemaIntegrationTest.agencyNameIsRequiredUpTo200CharactersAndMayRepeat`, `serviceNameIsRequiredUpTo150CharactersAndUnique`, `TravelAgencyTest`, `CatalogModelTest` |
 | Mapowanie pozycji bez możliwości zmiany ceny z zewnątrz | `ContractItem` (konstruktory pakietowe, brak setterów) | `ContractItemMappingTest` (4 testy) |
 
 ## CRUD
@@ -30,11 +31,11 @@ testy integracyjne i kontrolerów używają bazy H2 w pamięci.
 
 | Wymaganie | Implementacja | Testy |
 |---|---|---|
-| Klient zawiera umowę dla siebie i osób towarzyszących | `TravelContract.changeParticipants`, `addCompanion`, `replaceCompanions`, `participants` | `TravelContractTest.Participants.groupTripListsClientFirstThenCompanions`, `replaceCompanionsIsAllOrNothing` |
+| Klient zawiera umowę dla siebie i osób towarzyszących | `TravelContract.changeParticipants`, `addCompanion`, `replaceCompanions`, `getClient`, `getCompanions` | `TravelContractTest.Participants.groupTripKeepsCompanionsInOrderOfAdding`, `replaceCompanionsIsAllOrNothing` |
 | Wyjazd samego klienta | `TravelContract.isSolo` | `TravelContractTest.Participants.soloTripHasOnlyTheClient`, `ContractServiceIntegrationTest.soloContractIsStoredWithoutCompanions` |
 | Rola osoby wynika z umowy | `Person` bez pola roli; powiązania `client` i `companions` | `TravelContractTest.Participants.samePersonCanSignOneContractAndAccompanyOnAnother`, `ContractServiceIntegrationTest.personSharedByTwoContractsListsBothNumbers` |
 | Klient nie jest jednocześnie osobą towarzyszącą | `TravelContract.addCompanion`, `changeClient` | `TravelContractTest.Participants.clientCannotBeAlsoCompanion`, `ContractControllerTest.clientChosenAsCompanionIsRejected` |
-| Rozpoznanie tej samej osoby wczytanej osobno | `TravelContract.samePerson` (po identyfikatorze) | `ContractServiceIntegrationTest.samePersonLoadedFromDatabaseAsSeparateObjectIsRecognizedById`, `TravelContractTest.Participants.namesakesAreDifferentPeople` |
+| Rozpoznanie tej samej osoby wczytanej osobno | `TravelContract.sameEntity` (referencja albo identyfikator) | `ContractServiceIntegrationTest.samePersonLoadedFromDatabaseAsSeparateObjectIsRecognizedById`, `TravelContractTest.Participants.namesakesAreDifferentPeople` |
 
 ## Typ wypoczynku, termin i miejsce
 
@@ -60,7 +61,7 @@ testy integracyjne i kontrolerów używają bazy H2 w pamięci.
 |---|---|---|
 | Umowy z typem wypoczynku, numerem, klientem, osobami towarzyszącymi i kwotą | `ContractController.list`, `ContractService.findAll`, szablon `contracts/list.html` | `ContractControllerTest.listShowsContractSummaryRow`, `ContractServiceIntegrationTest.listContainsAllContractsSortedByNumberWithDetailsReadableOutsideTransaction` |
 | Szczegóły z rozbiciem należności | `ContractController.details`, szablon `contracts/details.html` | `ContractControllerTest.detailsShowItemsAmountsAndCruisePortLabel` |
-| Czytelne kwoty i daty | `ViewFormat.money`, `date`, `period` | `CatalogControllerTest.priceIsSavedAndShownInPolishFormat`, `ContractControllerTest.listShowsContractSummaryRow` |
+| Czytelne kwoty i daty | `ViewFormat.money`, `date`, `period` (liczba dni z `TravelPeriod.days`) | `CatalogControllerTest.priceIsSavedAndShownInPolishFormat`, `ContractControllerTest.listShowsContractSummaryRow` |
 
 ## Zrzut i wczytanie danych z CSV
 

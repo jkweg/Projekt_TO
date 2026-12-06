@@ -58,7 +58,6 @@ public class CsvImportService {
      */
     @Transactional
     public ImportSummary replaceAllData(String csv) {
-        // Plik jest w całości sprawdzany przed usunięciem czegokolwiek z bazy.
         ImportedData data = readNonEmpty(csv);
 
         deleteAllData();

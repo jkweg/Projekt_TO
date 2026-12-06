@@ -19,12 +19,11 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import pl.agh.to.biuropodrozy.agency.TravelAgency;
 import pl.agh.to.biuropodrozy.catalog.PriceListEntry;
 import pl.agh.to.biuropodrozy.catalog.TravelService;
@@ -179,7 +178,7 @@ public class TravelContract {
 
     public void addCompanion(Person companion) {
         required(companion, "Osoba towarzysząca");
-        if (samePerson(companion, client)) {
+        if (sameEntity(companion, client, Person::getId)) {
             throw new IllegalArgumentException(companion.fullName()
                     + " podpisuje tę umowę i nie może być jednocześnie osobą towarzyszącą.");
         }
@@ -188,12 +187,6 @@ public class TravelContract {
                     + " jest już osobą towarzyszącą w tej umowie.");
         }
         companions.add(companion);
-    }
-
-    public void removeCompanion(Person companion) {
-        if (!companions.removeIf(existing -> samePerson(existing, companion))) {
-            throw new IllegalArgumentException("Tej osoby nie ma wśród osób towarzyszących.");
-        }
     }
 
     /**
@@ -238,14 +231,6 @@ public class TravelContract {
         return companions.isEmpty();
     }
 
-    /** Wszyscy uczestnicy: najpierw klient, potem osoby towarzyszące (kolejność jak w {@link #getCompanions()}). */
-    public List<Person> participants() {
-        List<Person> all = new ArrayList<>();
-        all.add(client);
-        all.addAll(companions);
-        return Collections.unmodifiableList(all);
-    }
-
     // --- Pozycje i należność ---
 
     /**
@@ -287,7 +272,7 @@ public class TravelContract {
      */
     public ContractItem findItem(TravelService service, ItemCharge charge) {
         return items.stream()
-                .filter(item -> sameService(item.getService(), service) && item.getCharge() == charge)
+                .filter(item -> sameEntity(item.getService(), service, TravelService::getId) && item.getCharge() == charge)
                 .findFirst()
                 .orElse(null);
     }
@@ -357,7 +342,7 @@ public class TravelContract {
     // --- Pomocnicze ---
 
     private boolean isCompanion(Person person) {
-        return companions.stream().anyMatch(existing -> samePerson(existing, person));
+        return companions.stream().anyMatch(existing -> sameEntity(existing, person, Person::getId));
     }
 
     private ContractItem requireOwnItem(ContractItem item) {
@@ -368,22 +353,15 @@ public class TravelContract {
     }
 
     /**
-     * Osoby zapisane w bazie porównujemy po identyfikatorze (ta sama osoba może być wczytana
-     * jako dwa różne obiekty), nowe obiekty po referencji. Dwie różne osoby o tym samym
+     * Encje zapisane w bazie porównujemy po identyfikatorze (ta sama osoba lub usługa może być
+     * wczytana jako dwa różne obiekty), nowe obiekty po referencji. Dwie różne osoby o tym samym
      * imieniu i nazwisku są więc rozróżniane.
      */
-    private static boolean samePerson(Person a, Person b) {
+    private static <T> boolean sameEntity(T a, T b, Function<T, Long> idOf) {
         if (a == b) {
             return true;
         }
-        return a != null && b != null && a.getId() != null && a.getId().equals(b.getId());
-    }
-
-    private static boolean sameService(TravelService a, TravelService b) {
-        if (a == b) {
-            return true;
-        }
-        return a != null && b != null && a.getId() != null && a.getId().equals(b.getId());
+        return a != null && b != null && idOf.apply(a) != null && idOf.apply(a).equals(idOf.apply(b));
     }
 
     private static <T> T required(T value, String label) {
