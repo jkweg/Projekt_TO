@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Umowy')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('contracts')}"></header>
+<main>
+    <div class="page-header">
+        <h1>Umowy</h1>
+        <a class="button" th:href="@{/contracts/new}">Nowa umowa</a>
+    </div>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+
+    <p class="muted" th:if="${contracts.isEmpty()}">Brak umów. Dodaj biuro, osoby i usługi z cenami,
+        a następnie zawrzyj pierwszą umowę.</p>
+    <div class="table-wrap" th:unless="${contracts.isEmpty()}">
+        <table>
+            <thead>
+            <tr>
+                <th>Numer</th>
+                <th>Wypoczynek</th>
+                <th>Klient</th>
+                <th>Osoby towarzyszące</th>
+                <th>Termin</th>
+                <th>Miejsce / port startu</th>
+                <th class="amount">Kwota</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="contract : ${contracts}">
+                <td class="nowrap"><a th:href="@{/contracts/{id}(id=${contract.id})}" th:text="${contract.number}">M1/001</a></td>
+                <td th:text="${contract.holidayType.displayName()}">All Inclusive</td>
+                <td th:text="${contract.client.fullName()}">Anna Kowalska</td>
+                <td>
+                    <span th:if="${contract.isSolo()}" class="muted">brak</span>
+                    <span th:unless="${contract.isSolo()}"
+                          th:text="${#strings.listJoin(contract.companions.![fullName()], ', ')}">Jan Kowalski</span>
+                </td>
+                <td class="nowrap"
+                    th:text="${@fmt.period(contract.period)}">10.07.2027 – 17.07.2027</td>
+                <td>
+                    <span th:text="${contract.place}">Gdynia</span>
+                    <span th:if="${contract.holidayType.name() == 'CRUISE'}" class="muted">(port startu)</span>
+                </td>
+                <td class="amount" th:text="${@fmt.money(contract.totalAmount())}">2 500,00 zł</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="muted" th:unless="${contracts.isEmpty()}"
+       th:text="'Liczba umów: ' + ${contracts.size()} + '. Kwota to cena bazowa powiększona o usługi dodatkowo płatne.'"></p>
+</main>
+</body>
+</html>

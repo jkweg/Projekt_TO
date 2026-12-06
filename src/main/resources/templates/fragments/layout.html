@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${title} + ' · Biuro podróży'">Biuro podróży</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body>
+
+<header th:fragment="nav(active)" class="topbar">
+    <a class="brand" th:href="@{/contracts}">Biuro podróży</a>
+    <nav>
+        <a th:href="@{/contracts}" th:classappend="${active == 'contracts'} ? 'active'">Umowy</a>
+        <a th:href="@{/agencies}" th:classappend="${active == 'agencies'} ? 'active'">Biura</a>
+        <a th:href="@{/people}" th:classappend="${active == 'people'} ? 'active'">Osoby</a>
+        <a th:href="@{/services}" th:classappend="${active == 'services'} ? 'active'">Usługi i cennik</a>
+        <a th:href="@{/csv}" th:classappend="${active == 'csv'} ? 'active'">Import / eksport CSV</a>
+    </nav>
+</header>
+
+<div th:fragment="messages" class="messages">
+    <p class="alert success" th:if="${successMessage}" th:text="${successMessage}" role="status"></p>
+    <p class="alert error" th:if="${errorMessage}" th:text="${errorMessage}" role="alert"></p>
+</div>
+
+<!--/* Błędy formularza: wstawiać wewnątrz elementu z th:object. */-->
+<div th:fragment="formErrors" class="alert error" role="alert" th:if="${#fields.hasErrors('all')}">
+    <p>Nie zapisano zmian:</p>
+    <ul>
+        <li th:each="message : ${#fields.errors('all')}" th:text="${message}"></li>
+    </ul>
+</div>
+
+</body>
+</html>

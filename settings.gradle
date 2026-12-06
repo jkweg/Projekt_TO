@@ -1,0 +1,6 @@
+plugins {
+    // Pobiera JDK 21 wskazany w toolchainie, jeśli nie ma go na komputerze (np. w sali laboratoryjnej).
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'biuro-podrozy'
