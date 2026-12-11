@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Osoby')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('people')}"></header>
+<main>
+    <h1>Osoby</h1>
+    <p class="muted">Klienci podpisujący umowy i osoby towarzyszące. Ta sama osoba może być klientem jednej
+        umowy i osobą towarzyszącą w innej.</p>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+
+    <section class="panel">
+        <form method="post" th:object="${form}"
+              th:action="${editedId != null} ? @{/people/{id}(id=${editedId})} : @{/people}">
+            <div th:replace="~{fragments/layout :: formErrors}"></div>
+            <div class="inline">
+                <div class="field">
+                    <label for="firstName">Imię</label>
+                    <input type="text" th:field="*{firstName}" maxlength="100">
+                </div>
+                <div class="field">
+                    <label for="lastName">Nazwisko</label>
+                    <input type="text" th:field="*{lastName}" maxlength="100">
+                </div>
+                <button type="submit" th:text="${editedId != null} ? 'Zapisz dane' : 'Dodaj osobę'">Dodaj</button>
+                <a th:if="${editedId != null}" class="button secondary" th:href="@{/people}">Anuluj</a>
+            </div>
+        </form>
+    </section>
+
+    <p class="muted" th:if="${people.isEmpty()}">Brak osób. Dodaj pierwszą osobę powyżej.</p>
+    <div class="table-wrap" th:unless="${people.isEmpty()}">
+        <table>
+            <thead>
+            <tr>
+                <th>Nazwisko</th>
+                <th>Imię</th>
+                <th>Akcje</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="person : ${people}">
+                <td th:text="${person.lastName}">Kowalska</td>
+                <td th:text="${person.firstName}">Anna</td>
+                <td>
+                    <div class="actions">
+                        <a class="button secondary small" th:href="@{/people/{id}/edit(id=${person.id})}">Zmień dane</a>
+                        <form method="post" th:action="@{/people/{id}/delete(id=${person.id})}"
+                              onsubmit="return confirm('Usunąć tę osobę?');">
+                            <button type="submit" class="danger small">Usuń</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>

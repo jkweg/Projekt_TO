@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Usługi i cennik')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('services')}"></header>
+<main>
+    <h1>Usługi i cennik</h1>
+    <p class="muted">Do umowy można dodać tylko usługę z ceną. Zmiana ceny dotyczy nowych pozycji umów;
+        pozycje już zapisane zachowują cenę z chwili ich dodania.</p>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+
+    <section class="panel">
+        <form method="post" th:object="${form}"
+              th:action="${editedId != null} ? @{/services/{id}(id=${editedId})} : @{/services}">
+            <div th:replace="~{fragments/layout :: formErrors}"></div>
+            <div class="inline">
+                <div class="field">
+                    <label for="name" th:text="${editedId != null} ? 'Nowa nazwa usługi' : 'Nazwa nowej usługi'">Nazwa</label>
+                    <input type="text" th:field="*{name}" maxlength="150">
+                </div>
+                <button type="submit" th:text="${editedId != null} ? 'Zapisz nazwę' : 'Dodaj usługę'">Dodaj</button>
+                <a th:if="${editedId != null}" class="button secondary" th:href="@{/services}">Anuluj</a>
+            </div>
+        </form>
+    </section>
+
+    <p class="muted" th:if="${rows.isEmpty()}">Brak usług. Dodaj pierwszą usługę powyżej.</p>
+    <div class="table-wrap" th:unless="${rows.isEmpty()}">
+        <table>
+            <thead>
+            <tr>
+                <th>Usługa</th>
+                <th class="amount">Bieżąca cena</th>
+                <th>Ustaw cenę</th>
+                <th>Akcje</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="row : ${rows}">
+                <td th:text="${row.service.name}">Fitness</td>
+                <td class="amount">
+                    <span th:if="${row.currentPrice != null}" th:text="${@fmt.money(row.currentPrice)}">50,00 zł</span>
+                    <span th:if="${row.currentPrice == null}" class="muted">poza cennikiem</span>
+                </td>
+                <td>
+                    <form method="post" class="inline" th:action="@{/services/{id}/price(id=${row.service.id})}">
+                        <input type="number" name="unitPrice" class="price" min="0" step="0.01"
+                               th:value="${row.currentPrice}" th:attr="aria-label='Cena usługi ' + ${row.service.name}">
+                        <button type="submit" class="secondary small">Zapisz cenę</button>
+                    </form>
+                </td>
+                <td>
+                    <div class="actions">
+                        <a class="button secondary small" th:href="@{/services/{id}/edit(id=${row.service.id})}">Zmień nazwę</a>
+                        <form method="post" th:if="${row.currentPrice != null}"
+                              th:action="@{/services/{id}/price/delete(id=${row.service.id})}">
+                            <button type="submit" class="secondary small">Usuń z cennika</button>
+                        </form>
+                        <form method="post" th:action="@{/services/{id}/delete(id=${row.service.id})}"
+                              onsubmit="return confirm('Usunąć tę usługę razem z ceną?');">
+                            <button type="submit" class="danger small">Usuń usługę</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>

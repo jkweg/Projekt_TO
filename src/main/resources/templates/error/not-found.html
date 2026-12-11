@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Nie znaleziono')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('')}"></header>
+<main>
+    <h1>Nie znaleziono</h1>
+    <p class="alert error" th:text="${message}">Obiekt nie istnieje.</p>
+    <a class="button secondary" th:href="@{/contracts}">Wróć do listy umów</a>
+</main>
+</body>
+</html>

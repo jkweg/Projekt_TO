@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Potwierdzenie importu')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('csv')}"></header>
+<main>
+    <h1>Potwierdzenie importu</h1>
+
+    <section class="panel">
+        <p>Plik <strong th:text="${fileName}">dane.csv</strong> jest poprawny. Zawiera:</p>
+        <ul class="summary-list">
+            <li th:text="'biura podróży: ' + ${summary.agencies}">biura podróży: 2</li>
+            <li th:text="'osoby: ' + ${summary.people}">osoby: 4</li>
+            <li th:text="'usługi: ' + ${summary.services}">usługi: 3</li>
+            <li th:text="'pozycje cennika: ' + ${summary.prices}">pozycje cennika: 2</li>
+            <li th:text="'umowy: ' + ${summary.contracts}">umowy: 2</li>
+            <li th:text="'osoby towarzyszące w umowach: ' + ${summary.companions}">osoby towarzyszące w umowach: 3</li>
+            <li th:text="'pozycje umów: ' + ${summary.items}">pozycje umów: 3</li>
+        </ul>
+    </section>
+
+    <p class="alert error">Potwierdzenie usunie wszystkie obecne dane (biura, osoby, usługi, cennik i umowy)
+        i zastąpi je danymi z pliku. Tej operacji nie można cofnąć; w razie potrzeby najpierw pobierz eksport.</p>
+
+    <form method="post" th:action="@{/csv/import/confirm}">
+        <textarea name="content" hidden th:text="${content}"></textarea>
+        <div class="form-actions">
+            <button type="submit" class="danger">Zastąp wszystkie dane</button>
+            <a class="button secondary" th:href="@{/csv/export}">Pobierz obecne dane</a>
+            <a class="button secondary" th:href="@{/csv}">Anuluj</a>
+        </div>
+    </form>
+</main>
+</body>
+</html>

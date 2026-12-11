@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Umowa ' + ${contract.number})}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('contracts')}"></header>
+<main>
+    <div class="page-header">
+        <h1 th:text="'Umowa ' + ${contract.number}">Umowa M1/001</h1>
+        <div class="actions">
+            <a class="button" th:href="@{/contracts/{id}/edit(id=${contract.id})}">Edytuj</a>
+            <form method="post" th:action="@{/contracts/{id}/delete(id=${contract.id})}"
+                  onsubmit="return confirm('Usunąć tę umowę razem z jej pozycjami?');">
+                <button type="submit" class="danger">Usuń umowę</button>
+            </form>
+            <a class="button secondary" th:href="@{/contracts}">Wróć do listy</a>
+        </div>
+    </div>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+
+    <section class="panel">
+        <dl class="details">
+            <dt>Biuro podróży</dt>
+            <dd th:text="${contract.agency.name}">Biuro</dd>
+            <dt>Rodzaj wypoczynku</dt>
+            <dd th:text="${contract.holidayType.displayName()}">Wycieczkowiec</dd>
+            <dt>Klient</dt>
+            <dd th:text="${contract.client.fullName()}">Anna Kowalska</dd>
+            <dt>Osoby towarzyszące</dt>
+            <dd>
+                <span th:if="${contract.isSolo()}">Brak osób towarzyszących</span>
+                <span th:unless="${contract.isSolo()}"
+                      th:text="${#strings.listJoin(contract.companions.![fullName()], ', ')}">Jan Kowalski</span>
+            </dd>
+            <dt>Termin</dt>
+            <dd th:text="${@fmt.period(contract.period)}">10.07.2027 – 17.07.2027</dd>
+            <dt th:text="${contract.holidayType.placeLabel()}">Port rozpoczęcia rejsu</dt>
+            <dd th:text="${contract.place}">Gdynia</dd>
+            <dt>Cena bazowa</dt>
+            <dd th:text="${@fmt.money(contract.basePrice)}">2 400,00 zł</dd>
+        </dl>
+    </section>
+
+    <h2>Usługi</h2>
+    <p class="muted" th:if="${contract.items.isEmpty()}">Umowa nie zawiera usług dodatkowych.</p>
+    <div class="table-wrap">
+        <table>
+            <thead th:unless="${contract.items.isEmpty()}">
+            <tr>
+                <th>Usługa</th>
+                <th>Rozliczenie</th>
+                <th class="amount">Cena jednostkowa</th>
+                <th class="amount">Ilość</th>
+                <th class="amount">Kwota</th>
+            </tr>
+            </thead>
+            <tbody th:unless="${contract.items.isEmpty()}">
+            <tr th:each="item : ${contract.items}">
+                <td>
+                    <span th:text="${item.serviceName}">Fitness</span>
+                    <span class="muted" th:if="${item.serviceName != item.service.name}"
+                          th:text="'(obecnie: ' + ${item.service.name} + ')'"></span>
+                </td>
+                <td th:text="${item.charge.displayName()}">Dodatkowo płatna</td>
+                <td class="amount" th:text="${@fmt.money(item.agreedUnitPrice)}">50,00 zł</td>
+                <td class="amount" th:text="${item.quantity}">2</td>
+                <td class="amount">
+                    <span th:if="${item.includedInPrice}" class="muted">w cenie</span>
+                    <span th:unless="${item.includedInPrice}" th:text="${@fmt.money(item.subtotal())}">100,00 zł</span>
+                </td>
+            </tr>
+            </tbody>
+            <tfoot>
+            <tr>
+                <td colspan="4">Cena bazowa</td>
+                <td class="amount" th:text="${@fmt.money(contract.basePrice)}">2 400,00 zł</td>
+            </tr>
+            <tr>
+                <td colspan="4">Usługi dodatkowo płatne</td>
+                <td class="amount" th:text="${@fmt.money(contract.extrasAmount())}">100,00 zł</td>
+            </tr>
+            <tr class="total">
+                <td colspan="4">Należność razem</td>
+                <td class="amount" th:text="${@fmt.money(contract.totalAmount())}">2 500,00 zł</td>
+            </tr>
+            </tfoot>
+        </table>
+    </div>
+    <p class="muted">Ceny pozycji pochodzą z cennika z chwili ich dodania do umowy; późniejsza zmiana cennika
+        nie zmienia tej umowy.</p>
+</main>
+</body>
+</html>
