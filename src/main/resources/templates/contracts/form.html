@@ -65,7 +65,7 @@
             <p class="muted">Zaznacz osoby, które jadą z klientem. Klient nie może być jednocześnie osobą towarzyszącą.</p>
             <p class="muted" th:if="${people.isEmpty()}">Brak osób. Najpierw dodaj osoby na stronie „Osoby”.</p>
             <div class="checkbox-list">
-                <label th:each="person : ${people}">
+                <label th:each="person : ${people}" th:attr="data-person-id=${person.id}">
                     <input type="checkbox" th:field="*{companionIds}" th:value="${person.id}">
                     <span th:text="${person.lastName} + ' ' + ${person.firstName}">Kowalski Jan</span>
                 </label>
@@ -130,6 +130,28 @@
             const option = type.options[type.selectedIndex];
             label.textContent = option.dataset.placeLabel || 'Miejsce wypoczynku / port rozpoczęcia rejsu';
         });
+    })();
+
+    // Klient nie może być osobą towarzyszącą: wybrana jako klient znika z listy towarzyszących
+    // (i jest odznaczana, gdyby była wcześniej zaznaczona).
+    (function () {
+        const client = document.getElementById('clientId');
+        const labels = document.querySelectorAll('.checkbox-list label[data-person-id]');
+
+        function syncCompanions() {
+            labels.forEach(function (label) {
+                const box = label.querySelector('input[type="checkbox"]');
+                const isClient = label.dataset.personId === client.value;
+                if (isClient) {
+                    box.checked = false;
+                }
+                box.disabled = isClient;
+                label.style.display = isClient ? 'none' : '';
+            });
+        }
+
+        client.addEventListener('change', syncCompanions);
+        syncCompanions();
     })();
 </script>
 </body>
