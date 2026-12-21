@@ -19,8 +19,8 @@ import pl.agh.to.biuropodrozy.person.PersonService;
  * Zawieranie, zmiana i usuwanie umów.
  *
  * <p>Tworzenie i edycja całej umowy (dane, uczestnicy, pozycje) przebiega w jednej transakcji:
- * błąd dowolnego elementu, np. pozycji z niepoprawną ilością, wycofuje całą operację
- * i w bazie zostaje poprzedni stan.
+ * błąd dowolnego elementu, np. pozycji z niepoprawną ilością albo niezgodnej z ofertą formy
+ * wypoczynku, wycofuje całą operację i w bazie zostaje poprzedni stan.
  */
 @Service
 @Transactional(readOnly = true)
@@ -67,6 +67,7 @@ public class ContractService {
         for (ItemLine line : draft.items()) {
             contract.addItem(currentPriceOf(catalog.getService(line.serviceId())), line.quantity(), line.charge());
         }
+        contract.checkOffer();
         return contracts.save(contract);
     }
 
@@ -93,6 +94,8 @@ public class ContractService {
         contract.changePlace(draft.place());
         contract.changeBasePrice(draft.basePrice());
         synchronizeItems(contract, draft.items());
+        // Błąd cofa transakcję, więc niezgodna z ofertą umowa nie trafia do bazy.
+        contract.checkOffer();
         return contract;
     }
 

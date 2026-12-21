@@ -19,13 +19,16 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import pl.agh.to.biuropodrozy.agency.TravelAgency;
 import pl.agh.to.biuropodrozy.catalog.PriceListEntry;
+import pl.agh.to.biuropodrozy.catalog.ServiceCategory;
 import pl.agh.to.biuropodrozy.catalog.TravelService;
 import pl.agh.to.biuropodrozy.common.MoneyRules;
 import pl.agh.to.biuropodrozy.common.TextRules;
@@ -41,6 +44,10 @@ import pl.agh.to.biuropodrozy.person.Person;
  * <p>Należność = cena bazowa + suma (ilość × uzgodniona cena) pozycji dodatkowo płatnych.
  * Należność nie jest zapisywana w bazie: zawsze wynika z ceny bazowej i pozycji,
  * więc nie może się z nimi rozjechać.
+ *
+ * <p>Usługi z kategorią podlegają regułom oferty formy wypoczynku (tabela opcji z m2, {@link OfferRule}).
+ * Pojedynczą pozycję sprawdza {@link #addItem}, a całą umowę (limity w cenie, wymagane usługi
+ * dynamicznego pakietu) {@link #checkOffer()}, który wywołują serwis i import CSV po złożeniu umowy.
  */
 @Entity
 @Table(name = "travel_contract",
@@ -241,6 +248,7 @@ public class TravelContract {
         required(currentPrice, "Pozycja cennika");
         TravelService service = currentPrice.getService();
         requireNoItem(service, charge);
+        requireAllowedByOffer(service, charge);
         ContractItem item = new ContractItem(this, service, currentPrice.getUnitPrice(), quantity, charge);
         items.add(item);
         return item;
@@ -258,6 +266,64 @@ public class TravelContract {
         ContractItem item = new ContractItem(this, service, serviceName, agreedUnitPrice, quantity, charge);
         items.add(item);
         return item;
+    }
+
+    /**
+     * Sprawdza całą umowę względem oferty jej formy wypoczynku: każda pozycja usługi z kategorią
+     * musi być zgodna z regułą (np. masaż nie bywa „w cenie” na All Inclusive), liczba sztuk w cenie
+     * nie może przekraczać dziennego limitu na osobę (przekąski i drinki na wycieczkowcu),
+     * a dynamiczny pakiet musi zawierać co najmniej jedną usługę. Usługi bez kategorii (jak w m1)
+     * nie podlegają regułom. Metoda nic nie zmienia; przy naruszeniu zgłasza wyjątek z opisem.
+     */
+    public void checkOffer() {
+        if (holidayType.requiresOrderedService() && items.isEmpty()) {
+            throw new IllegalArgumentException(holidayType.displayName()
+                    + " wymaga zamówienia co najmniej jednej usługi.");
+        }
+        Map<ServiceCategory, Integer> includedByCategory = new EnumMap<>(ServiceCategory.class);
+        for (ContractItem item : items) {
+            TravelService service = item.getService();
+            requireAllowedByOffer(service, item.getCharge());
+            if (service.isClassified() && item.isIncludedInPrice()) {
+                includedByCategory.merge(service.getCategory(), item.getQuantity(), Integer::sum);
+            }
+        }
+        int participants = participantsCount();
+        long days = getPeriod().days();
+        includedByCategory.forEach((category, included) -> {
+            OfferRule rule = holidayType.ruleFor(category);
+            if (rule.hasIncludedLimit() && included > rule.includedLimit(days, participants)) {
+                throw new IllegalArgumentException("Kategoria „" + category.displayName() + "”: w cenie jest "
+                        + included + " szt., a limit wynosi " + rule.includedLimit(days, participants)
+                        + " (" + rule.perPersonPerDay() + " dziennie na osobę × " + days + " dni × "
+                        + participants + " os.). Nadwyżkę dolicz jako dodatkowo płatną.");
+            }
+        });
+    }
+
+    private void requireAllowedByOffer(TravelService service, ItemCharge charge) {
+        if (!service.isClassified()) {
+            return;
+        }
+        ServiceCategory category = service.getCategory();
+        OfferRule rule = holidayType.ruleFor(category);
+        String subject = "Usługa „" + service.getName() + "” (" + category.displayName() + ")";
+        if (!rule.isAvailable()) {
+            throw new IllegalArgumentException(subject + " nie jest dostępna w formie wypoczynku „"
+                    + holidayType.displayName() + "”.");
+        }
+        if (!rule.allows(charge)) {
+            throw new IllegalArgumentException(subject + (charge == ItemCharge.EXTRA
+                    ? " jest w formie wypoczynku „" + holidayType.displayName()
+                    + "” zawsze w cenie i nie może być dodatkowo płatna."
+                    : " nie może być wliczona w cenę w formie wypoczynku „" + holidayType.displayName()
+                    + "” (reguła: " + rule.description() + ")."));
+        }
+    }
+
+    /** Liczba uczestników: klient i osoby towarzyszące. */
+    public int participantsCount() {
+        return 1 + companions.size();
     }
 
     private void requireNoItem(TravelService service, ItemCharge charge) {
