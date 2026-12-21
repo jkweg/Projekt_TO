@@ -22,6 +22,7 @@ public class DatabaseCleaner {
         jdbc.update("delete from travel_contract");
         jdbc.update("delete from price_list_entry");
         jdbc.update("delete from travel_service");
+        jdbc.update("delete from service_provider");
         jdbc.update("delete from person");
         jdbc.update("delete from travel_agency");
     }
