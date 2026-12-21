@@ -19,6 +19,14 @@
         <a th:href="@{/accounting}" th:classappend="${active == 'accounting'} ? 'active'">Księgowość</a>
         <a th:href="@{/csv}" th:classappend="${active == 'csv'} ? 'active'">Import / eksport CSV</a>
     </nav>
+    <form method="post" th:action="@{/session/switch}" class="user-switch" th:if="${userChoices != null}">
+        <label for="user-switch">Użytkownik:</label>
+        <select id="user-switch" name="user" onchange="this.form.submit()">
+            <option th:each="choice : ${userChoices}" th:value="${choice.value}" th:text="${choice.label}"
+                    th:selected="${choice.value == currentUser?.value()}">Biuro podróży</option>
+        </select>
+        <noscript><button type="submit" class="secondary small">Przełącz</button></noscript>
+    </form>
 </header>
 
 <div th:fragment="messages" class="messages">

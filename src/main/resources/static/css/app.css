@@ -58,6 +58,25 @@ body {
     color: #ffffff;
 }
 
+.user-switch {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+    color: #e6f1f4;
+    font-size: 14px;
+}
+
+.user-switch label {
+    margin: 0;
+    color: #e6f1f4;
+}
+
+.user-switch select {
+    width: auto;
+    padding: 4px 8px;
+}
+
 main {
     max-width: 1200px;
     margin: 0 auto;
