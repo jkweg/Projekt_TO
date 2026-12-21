@@ -7,6 +7,9 @@
     <h1>Usługi i cennik</h1>
     <p class="muted">Do umowy można dodać tylko usługę z ceną. Zmiana ceny dotyczy nowych pozycji umów;
         pozycje już zapisane zachowują cenę z chwili ich dodania.</p>
+    <p class="muted">Kategoria usługi (wiersz tabeli oferty) decyduje, czy usługa jest w cenie, płatna lub
+        niedostępna w danej formie wypoczynku, a wykonawca realizuje ją i widzi jej zamówienia.
+        Usługa bez kategorii nie podlega tym regułom.</p>
     <div th:replace="~{fragments/layout :: messages}"></div>
 
     <section class="panel">
@@ -17,6 +20,21 @@
                 <div class="field">
                     <label for="name" th:text="${editedId != null} ? 'Nowa nazwa usługi' : 'Nazwa nowej usługi'">Nazwa</label>
                     <input type="text" th:field="*{name}" maxlength="150">
+                </div>
+                <div class="field" th:if="${editedId == null}">
+                    <label for="category">Kategoria (opcjonalnie)</label>
+                    <select th:field="*{category}">
+                        <option value="">bez kategorii</option>
+                        <option th:each="c : ${categories}" th:value="${c.name()}" th:text="${c.displayName()}">Fitness</option>
+                    </select>
+                </div>
+                <div class="field" th:if="${editedId == null}">
+                    <label for="providerId">Wykonawca</label>
+                    <select th:field="*{providerId}">
+                        <option value="">brak</option>
+                        <option th:each="p : ${providers}" th:value="${p.id}"
+                                th:text="${p.name + ' (' + p.type.displayName() + ')'}">SPA Relax</option>
+                    </select>
                 </div>
                 <button type="submit" th:text="${editedId != null} ? 'Zapisz nazwę' : 'Dodaj usługę'">Dodaj</button>
                 <a th:if="${editedId != null}" class="button secondary" th:href="@{/services}">Anuluj</a>
@@ -30,6 +48,7 @@
             <thead>
             <tr>
                 <th>Usługa</th>
+                <th>Kategoria i wykonawca</th>
                 <th class="amount">Bieżąca cena</th>
                 <th>Ustaw cenę</th>
                 <th>Akcje</th>
@@ -38,6 +57,21 @@
             <tbody>
             <tr th:each="row : ${rows}">
                 <td th:text="${row.service.name}">Fitness</td>
+                <td>
+                    <form method="post" class="inline" th:action="@{/services/{id}/classification(id=${row.service.id})}">
+                        <select name="category" th:attr="aria-label='Kategoria usługi ' + ${row.service.name}">
+                            <option value="">bez kategorii</option>
+                            <option th:each="c : ${categories}" th:value="${c.name()}" th:text="${c.displayName()}"
+                                    th:selected="${c == row.service.category}">Fitness</option>
+                        </select>
+                        <select name="providerId" th:attr="aria-label='Wykonawca usługi ' + ${row.service.name}">
+                            <option value="">brak</option>
+                            <option th:each="p : ${providers}" th:value="${p.id}" th:text="${p.name}"
+                                    th:selected="${row.service.provider != null and row.service.provider.id == p.id}">SPA</option>
+                        </select>
+                        <button type="submit" class="secondary small">Zapisz</button>
+                    </form>
+                </td>
                 <td class="amount">
                     <span th:if="${row.currentPrice != null}" th:text="${@fmt.money(row.currentPrice)}">50,00 zł</span>
                     <span th:if="${row.currentPrice == null}" class="muted">poza cennikiem</span>

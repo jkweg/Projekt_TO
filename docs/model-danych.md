@@ -1,4 +1,4 @@
-# Model bazy danych (M1)
+# Model bazy danych (M1 i M2)
 
 Schemat tworzy Hibernate na podstawie encji JPA (`spring.jpa.hibernate.ddl-auto=update` w aplikacji,
 `create-drop` w testach). Baza: H2, plik `./data/biuro-podrozy.mv.db` (testy: baza w pamięci).
@@ -99,3 +99,62 @@ Część reguł wymaga znajomości kilku tabel, więc sprawdzają je model i ser
 Kolumny `holiday_type` i `charge` przechowują nazwy wartości enumów (`ALL_INCLUSIVE`, `CRUISE`,
 `DYNAMIC_PACKAGE`; `INCLUDED`, `EXTRA`), a nie ich numery, więc zmiana kolejności w kodzie nie zmienia
 znaczenia danych.
+
+# Rozszerzenie M2
+
+Zmiany w schemacie m2 są addytywne: dane z m1 pozostają poprawne (`ddl-auto=update` dodaje tabele i kolumny).
+Kolumny dodane do istniejących tabel są opcjonalne (`category`, `provider_id`) albo mają wartość domyślną
+(`passenger_wallet` = 0), więc baza z m1 otwiera się bez migracji ręcznej.
+
+## Diagram zmian
+
+```mermaid
+erDiagram
+    SERVICE_PROVIDER ||--o{ TRAVEL_SERVICE : "realizuje (provider_id)"
+    TRAVEL_CONTRACT ||--o{ CONTRACT_PAYMENT : "wpłaty"
+
+    SERVICE_PROVIDER {
+        BIGINT id PK
+        VARCHAR_150 name "NOT NULL"
+        VARCHAR_30 provider_type "NOT NULL, nazwa enuma"
+    }
+    TRAVEL_SERVICE {
+        VARCHAR_30 category "nullable, nazwa enuma ServiceCategory"
+        BIGINT provider_id FK "nullable"
+    }
+    TRAVEL_CONTRACT {
+        DECIMAL_12_2 passenger_wallet "NOT NULL, domyślnie 0"
+    }
+    CONTRACT_PAYMENT {
+        BIGINT id PK
+        BIGINT contract_id FK "NOT NULL"
+        DECIMAL_12_2 amount "NOT NULL, > 0"
+        DATE paid_on "NOT NULL"
+        VARCHAR description "opcjonalny opis"
+    }
+```
+
+## Nowe i zmienione tabele
+
+| Tabela | Zmiana | Uwagi |
+|---|---|---|
+| `service_provider` | nowa | Wykonawca usług: nazwa (dziedziczona z `NamedEntity`) i rodzaj (`provider_type`). |
+| `travel_service` | kolumny `category`, `provider_id` | Obie puste dla usługi z m1. Aplikacja wymaga kategorii i wykonawcy łącznie oraz zgodności rodzaju wykonawcy z kategorią. |
+| `travel_contract` | kolumna `passenger_wallet` | Kwota portfela pasażera (wycieczkowiec); `@ColumnDefault("0")` pozwala dodać kolumnę do istniejących wierszy. |
+| `contract_payment` | nowa | Wpłaty klienta; `ck_contract_payment_amount`: `amount > 0`. Umowy z wpłatami nie można usunąć. |
+
+## Liczności relacji (m2)
+
+| Relacja | Liczność | Opis |
+|---|---|---|
+| wykonawca – usługa | 1 : 0..* | Wykonawcy z przypisanymi usługami nie można usunąć ani zmienić jego rodzaju na niezgodny z kategoriami usług. |
+| umowa – wpłata | 1 : 0..* | Saldo = należność − suma wpłat; ujemne saldo to nadpłata. |
+
+## Reguły pilnowane w aplikacji (m2)
+
+- reguły oferty (tabela opcji z zadania) są w jednym miejscu: `OfferRules` w pakiecie `contract`;
+  sprawdza je `TravelContract.addItem` przy dodaniu pozycji i `TravelContract.checkOffer()` przy zapisie umowy;
+- portfel pasażera pokrywa pozycje dodatkowo płatne; nadwyżkę ponad portfel (`surcharge`) płaci klient,
+  a należność = cena bazowa + dopłata. Wartości te nie są zapisywane, tylko liczone;
+- status rozliczenia (`PaymentStatus`: nieopłacona, częściowo, opłacona, nadpłata) wynika z salda;
+- widoczność i uprawnienia (`access`) nie mają tabel: wybrany użytkownik jest przechowywany w sesji HTTP.

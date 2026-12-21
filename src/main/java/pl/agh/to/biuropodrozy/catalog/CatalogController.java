@@ -16,8 +16,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import pl.agh.to.biuropodrozy.common.EntityInUseException;
+import pl.agh.to.biuropodrozy.provider.ServiceProviderService;
 import pl.agh.to.biuropodrozy.web.FlashMessages;
-import pl.agh.to.biuropodrozy.web.NameForm;
 import pl.agh.to.biuropodrozy.web.ViewFormat;
 
 /**
@@ -30,11 +30,14 @@ public class CatalogController {
     private static final String VIEW = "services/list";
 
     private final CatalogService catalog;
+    private final ServiceProviderService providers;
     private final MessageSource messages;
     private final ViewFormat format;
 
-    public CatalogController(CatalogService catalog, MessageSource messages, ViewFormat format) {
+    public CatalogController(CatalogService catalog, ServiceProviderService providers,
+                             MessageSource messages, ViewFormat format) {
         this.catalog = catalog;
+        this.providers = providers;
         this.messages = messages;
         this.format = format;
     }
@@ -45,14 +48,19 @@ public class CatalogController {
 
     @GetMapping
     public String list(Model model) {
-        return showList(model, new NameForm(), null);
+        return showList(model, new ServiceForm(), null);
     }
 
     @PostMapping
-    public String create(@ModelAttribute("form") NameForm form, BindingResult result,
+    public String create(@ModelAttribute("form") ServiceForm form, BindingResult result,
                          Model model, RedirectAttributes redirect) {
+        if (result.hasErrors()) {
+            return showList(model, form, null);
+        }
         try {
-            TravelService service = catalog.createService(form.getName());
+            TravelService service = form.isClassified()
+                    ? catalog.createService(form.getName(), form.getCategory(), form.getProviderId())
+                    : catalog.createService(form.getName());
             FlashMessages.success(redirect, "Dodano usługę „" + service.getName()
                     + "”. Ustaw jej cenę, aby można ją było dodać do umowy.");
             return "redirect:/services";
@@ -64,11 +72,11 @@ public class CatalogController {
 
     @GetMapping("/{id}/edit")
     public String edit(@PathVariable Long id, Model model) {
-        return showList(model, new NameForm(catalog.getService(id).getName()), id);
+        return showList(model, new ServiceForm(catalog.getService(id)), id);
     }
 
     @PostMapping("/{id}")
-    public String rename(@PathVariable Long id, @ModelAttribute("form") NameForm form, BindingResult result,
+    public String rename(@PathVariable Long id, @ModelAttribute("form") ServiceForm form, BindingResult result,
                          Model model, RedirectAttributes redirect) {
         try {
             TravelService service = catalog.renameService(id, form.getName());
@@ -78,6 +86,28 @@ public class CatalogController {
             result.reject("domain", e.getMessage());
             return showList(model, form, id);
         }
+    }
+
+    /** Zmiana kategorii i wykonawcy usługi, niezależnie od zmiany nazwy. */
+    @PostMapping("/{id}/classification")
+    public String classify(@PathVariable Long id, @ModelAttribute ClassificationForm form, BindingResult result,
+                           Locale locale, RedirectAttributes redirect) {
+        String name = catalog.getService(id).getName();
+        if (result.hasErrors()) {
+            FlashMessages.error(redirect, "Kategoria usługi „" + name + "”: "
+                    + messages.getMessage(result.getAllErrors().get(0), locale));
+            return "redirect:/services";
+        }
+        try {
+            TravelService service = catalog.classifyService(id, form.getCategory(), form.getProviderId());
+            FlashMessages.success(redirect, service.isClassified()
+                    ? "Usługa „" + name + "”: kategoria „" + service.getCategory().displayName()
+                    + "”, wykonawca „" + service.getProvider().getName() + "”."
+                    : "Usługa „" + name + "” nie ma już kategorii ani wykonawcy.");
+        } catch (IllegalArgumentException e) {
+            FlashMessages.error(redirect, "Kategoria usługi „" + name + "”: " + e.getMessage());
+        }
+        return "redirect:/services";
     }
 
     @PostMapping("/{id}/delete")
@@ -119,13 +149,15 @@ public class CatalogController {
         return "redirect:/services";
     }
 
-    private String showList(Model model, NameForm form, Long editedId) {
+    private String showList(Model model, ServiceForm form, Long editedId) {
         Map<Long, BigDecimal> prices = catalog.findPriceList().stream()
                 .collect(Collectors.toMap(entry -> entry.getService().getId(), PriceListEntry::getUnitPrice));
         List<ServiceRow> rows = catalog.findAllServices().stream()
                 .map(service -> new ServiceRow(service, prices.get(service.getId())))
                 .toList();
         model.addAttribute("rows", rows);
+        model.addAttribute("categories", ServiceCategory.forServices());
+        model.addAttribute("providers", providers.findAll());
         model.addAttribute("form", form);
         model.addAttribute("editedId", editedId);
         return VIEW;

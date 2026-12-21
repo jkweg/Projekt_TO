@@ -152,7 +152,7 @@ class CsvImportIntegrationTest {
         databaseCleaner.clean();
         Long oldAgencyId = agencies.create("Stare biuro").getId();
         Long oldPersonId = people.create("Stara", "Osoba").getId();
-        contracts.create(new ContractDraft("X/1", oldAgencyId, oldPersonId, HolidayType.DYNAMIC_PACKAGE,
+        contracts.create(new ContractDraft("X/1", oldAgencyId, oldPersonId, HolidayType.ALL_INCLUSIVE,
                 LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 2), "Zakopane", new BigDecimal("100"),
                 List.of(), List.of()));
 

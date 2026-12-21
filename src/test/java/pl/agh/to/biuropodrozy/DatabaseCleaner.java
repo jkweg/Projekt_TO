@@ -17,11 +17,13 @@ public class DatabaseCleaner {
     }
 
     public void clean() {
+        jdbc.update("delete from contract_payment");
         jdbc.update("delete from contract_item");
         jdbc.update("delete from contract_companion");
         jdbc.update("delete from travel_contract");
         jdbc.update("delete from price_list_entry");
         jdbc.update("delete from travel_service");
+        jdbc.update("delete from service_provider");
         jdbc.update("delete from person");
         jdbc.update("delete from travel_agency");
     }

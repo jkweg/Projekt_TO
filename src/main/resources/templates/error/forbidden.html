@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Brak dostępu')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('')}"></header>
+<main>
+    <h1>Brak dostępu</h1>
+    <p class="alert error" th:text="${message}">Użytkownik nie ma dostępu do tej strony.</p>
+    <p class="muted">Użytkownika można zmienić przełącznikiem w nagłówku strony.</p>
+    <a class="button secondary" th:href="@{/}">Przejdź do strony startowej</a>
+</main>
+</body>
+</html>

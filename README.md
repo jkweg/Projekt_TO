@@ -16,10 +16,34 @@ z naliczaną należnością.
   szczegóły umowy z rozbiciem należności.
 - Eksport wszystkich danych do jednego pliku CSV i ich odtworzenie z pliku.
 
-## Gałąź m1
+## Zakres M2
 
-Gałąź `m1` służy do przygotowania pierwszego działającego prototypu biura podróży: modelu danych,
-CRUD, umów z naliczaniem należności, wymiany CSV i widoku wyników.
+M2 rozszerza aplikację o księgowość, wykonawców usług i prawa dostępu; wszystkie funkcje m1 działają jak wcześniej.
+
+- **Wykonawcy usług** (linie lotnicze, hotele i statki, restauracje, SPA, lokalne firmy, ubezpieczyciele,
+  wypożyczalnie): CRUD i przypisanie do usług z katalogu. Każda usługa ma kategorię (13 kategorii z tabeli opcji)
+  i wykonawcę właściwego dla tej kategorii.
+- **Opcje wypoczynku:** tabela z zadania (All Inclusive, Wycieczkowiec, Dynamiczne pakietowanie) jest
+  sprawdzana przy zawieraniu umowy: usługa w cenie, płatna, do zamówienia albo niedostępna; limit
+  2 przekąsek i 3 drinków dziennie na osobę w cenie rejsu; dynamiczny pakiet wymaga co najmniej jednej usługi.
+- **Portfel pasażera** (wycieczkowiec, np. 1000 zł): płatne usługi z rejsu są płacone z portfela, a nadwyżkę
+  dopłaca klient.
+- **Zamawianie usług dodatkowych** z cenami do zawartej umowy (i anulowanie zamówienia).
+- **Księgowość:** zestawienie należności i wpłat, saldo i status rozliczenia, rejestracja wpłat.
+- **Listy dla wykonawców:** prosta lista „kto – co – kiedy” zamówień dotyczących danego wykonawcy.
+- **Role:** biuro (odczyt i zapis wszystkiego), księgowość (wszystkie umowy i rozliczenia), wykonawca
+  (tylko własna lista). Użytkownika wybiera się przełącznikiem w nagłówku (bez logowania).
+- **CSV m2:** eksport i import obejmują wykonawców, kategorie, portfel i wpłaty; plik z m1 nadal się wczytuje.
+  Gotowe dane na pokaz: [docs/przyklad-m2.csv](docs/przyklad-m2.csv).
+
+Opis: [docs/architektura.md](docs/architektura.md) (rozdział „Rozszerzenie M2”),
+[docs/mapa-funkcji.md](docs/mapa-funkcji.md) (mapa m2) i [docs/pokaz-m2.md](docs/pokaz-m2.md) (scenariusz pokazu).
+
+## Gałęzie
+
+- `m1` — pierwszy działający prototyp biura podróży: model danych, CRUD, umowy z naliczaniem należności,
+  wymiana CSV i widok wyników.
+- `m2` — rozszerzenie o księgowość, wykonawców usług, opcje wypoczynku, portfel pasażera i role.
 
 ## Technologie
 
@@ -83,6 +107,10 @@ Kod jest pogrupowany według funkcji w pakiecie `pl.agh.to.biuropodrozy`:
 | `person` | klienci i osoby towarzyszące |
 | `catalog` | usługi i cennik |
 | `contract` | umowy, uczestnicy, pozycje i należność |
+| `provider` | wykonawcy usług (m2) |
+| `accounting` | księgowość: zestawienie należności, wpłaty (m2) |
+| `fulfillment` | listy zamówień dla wykonawców (m2) |
+| `access` | role użytkowników, przełączanie i kontrola dostępu (m2) |
 | `csv` | eksport i import wszystkich danych |
 | `common` | elementy wspólne modelu: klasa bazowa `NamedEntity` biura i usługi, reguły tekstu i kwot, wyjątki |
 | `web` | wspólne elementy widoków: formatowanie kwot i dat, komunikaty, strona 404 |
@@ -91,6 +119,9 @@ Szablony stron są w `src/main/resources/templates`, style w `src/main/resources
 Testy leżą w tych samych pakietach w `src/test/java`.
 
 ## Zasady biznesowe
+
+Zasady m1 poniżej obowiązują nadal; reguły m2 (oferta formy wypoczynku, portfel, wpłaty, role) opisuje
+[docs/architektura.md](docs/architektura.md).
 
 - **Rola osoby wynika z umowy.** Osoba nie ma pola „rola”: ta sama osoba może podpisać jedną umowę
   i towarzyszyć klientowi w innej. Klient nie może być jednocześnie osobą towarzyszącą tej samej umowy.
@@ -112,7 +143,8 @@ Testy leżą w tych samych pakietach w `src/test/java`.
 
 Strona „Import / eksport CSV” (<http://localhost:8080/csv>):
 
-- **Eksport** zapisuje wszystkie dane do jednego pliku UTF-8 z BOM (wspólny nagłówek, kolumna `record_type`).
+- **Eksport** zapisuje wszystkie dane (także wykonawców, kategorie, portfel i wpłaty z m2) do jednego pliku
+  UTF-8 z BOM (wspólny nagłówek, kolumna `record_type`).
 - **Import zastępuje wszystkie dane** danymi z pliku. Po wybraniu pliku aplikacja sprawdza go w całości
   i pokazuje liczbę rekordów, nie zmieniając bazy. Dane są zastępowane dopiero po potwierdzeniu,
   w jednej transakcji. Plik z błędami pokazuje listę błędów z numerami wierszy i zostawia dane bez zmian.
@@ -122,7 +154,8 @@ Pełny opis formatu z przykładem: [docs/format-csv.md](docs/format-csv.md).
 
 ## Testy
 
-`.\gradlew.bat clean test` uruchamia 173 testy (78 jednostkowych, 59 integracyjnych, 36 kontrolerów):
+`.\gradlew.bat clean test` uruchamia ok. 370 testów (w m1 było 173: 78 jednostkowych, 59 integracyjnych,
+36 kontrolerów; m2 dodaje testy reguł oferty, portfela, wpłat, uprawnień i CSV):
 
 - testy jednostkowe modelu bez Springa (np. `TravelContractTest`, przykład 2400 zł + 2 × 50 zł = 2500 zł);
 - testy integracyjne serwisów z bazą H2 w pamięci (zapis, ponowny odczyt, transakcje, CSV);
@@ -138,6 +171,8 @@ Raport HTML: `build/reports/tests/test/index.html`.
 | [docs/model-danych.md](docs/model-danych.md) | Diagram bazy, tabele, klucze, liczności i ograniczenia |
 | [docs/format-csv.md](docs/format-csv.md) | Format pliku, rodzaje rekordów, przykład, walidacja i zasada importu |
 | [docs/mapa-funkcji.md](docs/mapa-funkcji.md) | Wymaganie → klasa i metoda → test |
-| [docs/pokaz.md](docs/pokaz.md) | Scenariusz pokazu krok po kroku |
+| [docs/pokaz.md](docs/pokaz.md) | Scenariusz pokazu m1 krok po kroku |
+| [docs/pokaz-m2.md](docs/pokaz-m2.md) | Scenariusz pokazu m2 na danych z `docs/przyklad-m2.csv` |
+| [docs/przyklad-m2.csv](docs/przyklad-m2.csv) | Dane przykładowe m2 do importu |
 | [docs/prezentacja](docs/prezentacja) | Prezentacja M1 w formacie `.ppt` |
 | [docs/zrzuty](docs/zrzuty) | Zrzuty ekranu działającej aplikacji |

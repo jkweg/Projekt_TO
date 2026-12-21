@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Wykonawcy')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('providers')}"></header>
+<main>
+    <h1>Wykonawcy usług</h1>
+    <p class="muted">Firmy, które realizują usługi z katalogu: linie lotnicze, hotele i statki, restauracje, SPA,
+        ubezpieczyciele, wypożyczalnie aut i lokalne firmy wycieczkowe.</p>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+
+    <section class="panel">
+        <form method="post" th:object="${form}"
+              th:action="${editedId != null} ? @{/providers/{id}(id=${editedId})} : @{/providers}">
+            <div th:replace="~{fragments/layout :: formErrors}"></div>
+            <div class="inline">
+                <div class="field">
+                    <label for="name" th:text="${editedId != null} ? 'Nazwa wykonawcy' : 'Nazwa nowego wykonawcy'">Nazwa</label>
+                    <input type="text" th:field="*{name}" maxlength="150">
+                </div>
+                <div class="field">
+                    <label for="type">Rodzaj</label>
+                    <select th:field="*{type}">
+                        <option value="">— wybierz rodzaj —</option>
+                        <option th:each="providerType : ${providerTypes}" th:value="${providerType}"
+                                th:text="${providerType.displayName()}">Linie lotnicze</option>
+                    </select>
+                </div>
+                <button type="submit" th:text="${editedId != null} ? 'Zapisz dane' : 'Dodaj wykonawcę'">Dodaj</button>
+                <a th:if="${editedId != null}" class="button secondary" th:href="@{/providers}">Anuluj</a>
+            </div>
+        </form>
+    </section>
+
+    <p class="muted" th:if="${providers.isEmpty()}">Brak wykonawców. Dodaj pierwszego wykonawcę powyżej.</p>
+    <div class="table-wrap" th:unless="${providers.isEmpty()}">
+        <table>
+            <thead>
+            <tr>
+                <th>Nazwa</th>
+                <th>Rodzaj</th>
+                <th>Firma zewnętrzna</th>
+                <th>Akcje</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="provider : ${providers}">
+                <td th:text="${provider.name}">LOT</td>
+                <td th:text="${provider.type.displayName()}">Linie lotnicze</td>
+                <td th:text="${provider.external} ? 'tak' : 'nie (poza dynamicznym pakietowaniem)'">tak</td>
+                <td>
+                    <div class="actions">
+                        <a class="button secondary small" th:href="@{/providers/{id}/orders(id=${provider.id})}">Zamówienia</a>
+                        <a class="button secondary small" th:href="@{/providers/{id}/edit(id=${provider.id})}">Zmień dane</a>
+                        <form method="post" th:action="@{/providers/{id}/delete(id=${provider.id})}"
+                              onsubmit="return confirm('Usunąć tego wykonawcę?');">
+                            <button type="submit" class="danger small">Usuń</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>

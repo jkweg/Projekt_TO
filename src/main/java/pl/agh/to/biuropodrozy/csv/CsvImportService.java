@@ -9,11 +9,12 @@ import pl.agh.to.biuropodrozy.catalog.PriceListEntryRepository;
 import pl.agh.to.biuropodrozy.catalog.TravelServiceRepository;
 import pl.agh.to.biuropodrozy.contract.TravelContractRepository;
 import pl.agh.to.biuropodrozy.person.PersonRepository;
+import pl.agh.to.biuropodrozy.provider.ServiceProviderRepository;
 
 /**
  * Import danych z pliku CSV.
  *
- * <p>Zasada m1: poprawny import odtwarza cały stan z pliku, czyli zastępuje wszystkie dotychczasowe dane.
+ * <p>Zasada m1 (obowiązuje także w m2): poprawny import odtwarza cały stan z pliku, czyli zastępuje wszystkie dotychczasowe dane.
  * Najpierw cały plik jest sprawdzany bez zmian w bazie ({@link #preview}); użytkownik widzi wtedy,
  * co zostanie wczytane, i potwierdza operację. Zastąpienie ({@link #replaceAllData}) przebiega
  * w jednej transakcji: błędny plik lub błąd zapisu zostawia poprzedni stan, a ponowny import
@@ -26,16 +27,19 @@ public class CsvImportService {
 
     private final TravelAgencyRepository agencies;
     private final PersonRepository people;
+    private final ServiceProviderRepository providers;
     private final TravelServiceRepository services;
     private final PriceListEntryRepository priceList;
     private final TravelContractRepository contracts;
     private final EntityManager entityManager;
 
     public CsvImportService(TravelAgencyRepository agencies, PersonRepository people,
-                            TravelServiceRepository services, PriceListEntryRepository priceList,
-                            TravelContractRepository contracts, EntityManager entityManager) {
+                            ServiceProviderRepository providers, TravelServiceRepository services,
+                            PriceListEntryRepository priceList, TravelContractRepository contracts,
+                            EntityManager entityManager) {
         this.agencies = agencies;
         this.people = people;
+        this.providers = providers;
         this.services = services;
         this.priceList = priceList;
         this.contracts = contracts;
@@ -64,6 +68,7 @@ public class CsvImportService {
 
         agencies.saveAll(data.agencies());
         people.saveAll(data.people());
+        providers.saveAll(data.providers());
         services.saveAll(data.services());
         priceList.saveAll(data.prices());
         contracts.saveAll(data.contracts());
@@ -87,6 +92,7 @@ public class CsvImportService {
         contracts.flush();
         priceList.deleteAllInBatch();
         services.deleteAllInBatch();
+        providers.deleteAllInBatch();
         people.deleteAllInBatch();
         agencies.deleteAllInBatch();
         // Obiekty wczytane przy usuwaniu umów nie istnieją już w bazie; czyścimy kontekst trwałości.

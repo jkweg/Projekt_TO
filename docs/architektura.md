@@ -24,13 +24,13 @@ z pakietów funkcji korzysta tylko z rekordu `TravelPeriod`, aby liczba dni term
 flowchart LR
     Browser[Przeglądarka] --> C[Kontrolery<br/>*Controller]
     C --> F[Formularze<br/>ContractForm, PersonForm…]
-    C --> S[Serwisy<br/>*Service, @Transactional]
-    S --> D[Model dziedziny<br/>encje JPA]
-    S --> R[Repozytoria<br/>JpaRepository]
-    R --> DB[(H2)]
-    CSV[CsvController] --> X[CsvExportService<br/>CsvImportService]
-    X --> RD[CsvDataReader] --> D
-    X --> R
+C --> S[Serwisy<br/>*Service, @Transactional]
+S --> D[Model dziedziny<br/>encje JPA]
+S --> R[Repozytoria<br/>JpaRepository]
+R --> DB[(H2)]
+CSV[CsvController] --> X[CsvExportService<br/>CsvImportService]
+X --> RD[CsvDataReader] --> D
+X --> R
 ```
 
 ## Diagram klas modelu dziedziny
@@ -270,3 +270,180 @@ Przykład z opisu projektu: baza 2400 zł + wycieczka w cenie + 2 × fitness po 
 - Osoby towarzyszące i pozycje są zbiorami (`LinkedHashSet`) z `@OrderBy`, dlatego wczytanie obu kolekcji
   w jednym zapytaniu nie powtarza pozycji. Osoby towarzyszące po odczycie z bazy są w kolejności
   alfabetycznej (nazwisko, imię).
+
+# Rozszerzenie M2
+
+M2 dodaje księgowość, wykonawców usług, zamawianie usług dodatkowych z cenami oraz różne prawa
+odczytu i zapisu dla biura, księgowości i wykonawców. Logika m1 nie została zmieniona: nowe reguły są
+dopisane obok niej, a dane i testy z m1 nadal obowiązują.
+
+## Nowe pakiety
+
+| Pakiet | Zakres |
+|---|---|
+| `provider` | wykonawca usług (`ServiceProvider`, `ProviderType`), zarządzanie nimi (`ServiceProviderService`, `ProviderController`) |
+| `catalog` (rozszerzony) | `ServiceCategory` (13 kategorii z tabeli opcji), kategoria i wykonawca usługi |
+| `contract` (rozszerzony) | reguły oferty (`OfferRule`, `OfferRules`), portfel pasażera, wpłaty (`Payment`, `PaymentStatus`), zamawianie usług dodatkowych |
+| `accounting` | widok księgowości: zestawienie należności i wpłat, rejestracja wpłat |
+| `fulfillment` | listy zamówień dla wykonawców: kto, co i kiedy |
+| `access` | wybór użytkownika (rola), uprawnienia (`AccessPolicy`), przechwytywanie żądań |
+| `csv` (rozszerzony) | wykonawcy, kategorie, portfel i wpłaty w pliku wymiany |
+
+## Diagram klas (M2)
+
+```mermaid
+classDiagram
+    class ServiceProvider {
+        name
+        ProviderType type
+        isExternal()
+    }
+    class ProviderType {
+        <<enumeration>>
+        AIRLINE
+        HOTEL_OR_SHIP
+        RESTAURANT
+        SPA
+        LOCAL_TOURS
+        INSURER
+        SHIP
+        CAR_RENTAL
+    }
+    class ServiceCategory {
+        <<enumeration>>
+        FLIGHT
+        ACCOMMODATION
+        MEALS
+        SNACKS
+        DRINKS
+        FITNESS
+        MASSAGE
+        POOL_BEACH
+        EXCURSIONS
+        SHOP
+        INSURANCE
+        PASSENGER_WALLET
+        CAR_RENTAL
+        providerType()
+    }
+    class TravelService {
+        ServiceCategory category
+        classify(category, provider)
+    }
+    class OfferRule {
+        <<record>>
+        Kind kind
+        allows(charge)
+        includedLimit(days, participants)
+    }
+    class OfferRules {
+        ruleFor(holidayType, category)
+    }
+    class TravelContract {
+        BigDecimal passengerWallet
+        addItem()
+        checkOffer()
+        walletUsed()
+        surcharge()
+        totalAmount()
+        recordPayment()
+        totalPaid()
+        balance()
+        paymentStatus()
+    }
+    class Payment {
+        amount
+        paidOn
+        description
+    }
+    class PaymentStatus {
+        <<enumeration>>
+        UNPAID
+        PARTIAL
+        PAID
+        OVERPAID
+    }
+    ServiceProvider --> ProviderType
+    TravelService --> ServiceCategory
+    TravelService --> ServiceProvider : wykonawca
+    ServiceCategory --> ProviderType
+    TravelContract --> Payment : wpłaty
+    TravelContract --> PaymentStatus
+    TravelContract ..> OfferRules : sprawdza ofertę
+    OfferRules --> OfferRule
+```
+
+## Reguły oferty
+
+Tabela opcji z zadania (All Inclusive, Wycieczkowiec, Dynamiczne pakietowanie) jest zapisana w jednym
+miejscu, `OfferRules`, jako macierz „kategoria × forma wypoczynku”. Każda komórka to `OfferRule` o jednym
+z rodzajów: `INCLUDED` (w cenie), `INCLUDED_PER_DAY` (np. 2 przekąski dziennie w cenie, resztę płatnie),
+`PAID` (płatne), `ORDERABLE` (można zamówić) lub `NOT_APPLICABLE` (brak w ofercie). Kolumna „Wykonawca”
+z tabeli to `ServiceCategory.providerType()`.
+
+`TravelContract` sprawdza regułę dwukrotnie: `addItem` odrzuca pozycję niedostępną w danej formie albo
+z niedozwolonym rozliczeniem, a `checkOffer()` sprawdza całość przy zapisie (limity w cenie liczone jako
+osoby × dni × limit dzienny, portfel tylko na wycieczkowcu, co najmniej jedna usługa w dynamicznym pakiecie).
+Usługa bez kategorii (z m1) nie podlega regułom, więc dane z m1 pozostają poprawne.
+
+## Portfel pasażera i należność
+
+Dla wycieczkowca umowa ma portfel pasażera (np. 1000 zł). Usługi płatne zamówione na rejsie są płacone
+z portfela, a nadwyżka ponad portfel to dopłata klienta:
+
+- `walletUsed` = min(portfel, suma pozycji dodatkowo płatnych);
+- `surcharge` = suma pozycji dodatkowo płatnych − `walletUsed` (dla innych form: cała suma dodatków);
+- `totalAmount` = cena bazowa + `surcharge`.
+
+Dla portfela 0 zł wzór sprowadza się do należności z m1 (cena bazowa + pozycje dodatkowo płatne).
+
+## Zamawianie usług dodatkowych
+
+`ContractService.orderExtra` dodaje do istniejącej umowy usługę dodatkowo płatną po bieżącej cenie
+z cennika, a `cancelExtra` ją usuwa (pozycji „w cenie” usunąć nie można). Ponowne zamówienie tej samej
+usługi zwiększa ilość i zachowuje uzgodnioną cenę, tak jak edycja z m1. Zamówienie przechodzi te same
+reguły oferty co formularz umowy, a w razie błędu nic się nie zmienia (jedna transakcja).
+
+## Księgowość
+
+`AccountingService` wylicza zestawienie z `TravelContract`: należność, suma wpłat, saldo i status
+(`PaymentStatus`). `AccountingTotals` sumuje należności, wpłaty, zaległości i nadpłaty. Wpłaty rejestruje
+tylko księgowość (`POST /accounting/contracts/{id}/payments`), a biuro widzi rozliczenie w szczegółach
+umowy tylko do odczytu. Umowy z wpłatami nie można usunąć.
+
+## Wykonawcy i ich listy zamówień
+
+`ProviderOrderService` buduje dla wykonawcy prostą listę „kto – co – kiedy” (`ProviderOrder`): klient
+i osoby towarzyszące, usługa z ilością oraz termin wyjazdu z umowy. Lista nie zawiera cen ani kwot.
+
+- Wykonawcy zewnętrzni (linie lotnicze, lokalne firmy wycieczkowe, ubezpieczyciele, wypożyczalnie) widzą
+  zamówienia ze wszystkich form wypoczynku.
+- Wykonawcy związani z obiektem (hotel lub statek, restauracja, SPA) widzą tylko zamówienia z dynamicznego
+  pakietowania, bo w pozostałych formach usługę realizuje samo biuro (zgodnie z opisem: w dynamicznym
+  pakietowaniu wszystko realizują zewnętrzne firmy).
+
+## Role i uprawnienia
+
+Aplikacja nie ma logowania. Zgodnie z dopuszczoną w zadaniu alternatywą użytkownika wybiera się
+przełącznikiem w nagłówku (`POST /session/switch`), a wybór jest zapisany w sesji (`CurrentUser`).
+
+| Rola | Uprawnienia |
+|---|---|
+| Biuro (`AGENCY`) | odczyt i zapis wszystkiego z m1 i m2, z wyjątkiem rejestracji wpłat |
+| Księgowość (`ACCOUNTING`) | odczyt listy i szczegółów umów, pełna obsługa strony „Księgowość” |
+| Wykonawca (`PROVIDER:id`) | wyłącznie lista własnych zamówień `/providers/{id}/orders` |
+
+Reguły ma jedna czysta klasa `AccessPolicy` (testowana bez Springa), a `AccessInterceptor` stosuje ją
+do każdego żądania i przy odmowie zgłasza `AccessDeniedException`, obsługiwany jako strona 403
+(`WebExceptionHandler`). Widoki ukrywają przyciski i odsyłacze niedostępne dla roli, ale ochrona działa
+też bez nich: wpisanie adresu ręcznie kończy się odmową. To mechanizm demonstracyjny, nie uwierzytelnianie.
+
+## Założenia przyjęte w m2
+
+- „Kiedy” na liście wykonawcy to termin wyjazdu z umowy; moment złożenia zamówienia nie jest zapisywany.
+- Limity przekąsek i drinków w cenie na rejsie to liczba na osobę dziennie × dni × uczestnicy
+  (klient i osoby towarzyszące).
+- Portfel pasażera pokrywa pozycje dodatkowo płatne; pozycje „w cenie” go nie zużywają.
+- Wpłaty rejestruje księgowość; biuro widzi stan rozliczenia, ale go nie zmienia.
+- Usługi bez kategorii (dane z m1) nie podlegają regułom oferty i nie mają wykonawcy.
+- Diagramy PNG i prezentacja z m1 nie zostały przerysowane; aktualne diagramy są w tym dokumencie (Mermaid).

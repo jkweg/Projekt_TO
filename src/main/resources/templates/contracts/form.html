@@ -29,7 +29,7 @@
                     <select th:field="*{holidayType}" th:errorclass="invalid">
                         <option value="" data-place-label="">— wybierz rodzaj —</option>
                         <option th:each="type : ${holidayTypes}" th:value="${type}" th:text="${type.displayName()}"
-                                th:attr="data-place-label=${type.placeLabel()}">All Inclusive</option>
+                                th:attr="data-place-label=${type.placeLabel()},data-wallet=${type.hasPassengerWallet()}">All Inclusive</option>
                     </select>
                 </div>
                 <div>
@@ -57,6 +57,12 @@
                     <label for="basePrice">Cena bazowa (zł)</label>
                     <input type="number" th:field="*{basePrice}" min="0" step="0.01" th:errorclass="invalid">
                 </div>
+                <div id="walletField" th:hidden="*{holidayType == null or !holidayType.hasPassengerWallet()}">
+                    <label for="passengerWallet">Portfel pasażera (zł)</label>
+                    <input type="number" th:field="*{passengerWallet}" min="0" step="0.01" th:errorclass="invalid">
+                    <small class="muted">Tylko wycieczkowiec: z portfela pokrywane są usługi dodatkowo płatne,
+                        a kwotę ponad portfel klient dopłaca.</small>
+                </div>
             </div>
         </section>
 
@@ -65,7 +71,7 @@
             <p class="muted">Zaznacz osoby, które jadą z klientem. Klient nie może być jednocześnie osobą towarzyszącą.</p>
             <p class="muted" th:if="${people.isEmpty()}">Brak osób. Najpierw dodaj osoby na stronie „Osoby”.</p>
             <div class="checkbox-list">
-                <label th:each="person : ${people}" th:attr="data-person-id=${person.id}">
+                <label th:each="person : ${people}">
                     <input type="checkbox" th:field="*{companionIds}" th:value="${person.id}">
                     <span th:text="${person.lastName} + ' ' + ${person.firstName}">Kowalski Jan</span>
                 </label>
@@ -77,6 +83,8 @@
             <p class="muted">Podaj liczbę jednostek usługi wliczonych w cenę bazową lub dodatkowo płatnych
                 (puste pole lub 0 oznacza brak). Nowa pozycja dostaje bieżącą cenę z cennika; pozycja zapisana
                 wcześniej zachowuje swoją cenę, zmienia się tylko ilość.</p>
+            <p class="muted">Kolumna „Reguła oferty” pokazuje, jak usługa jest rozliczana w wybranym rodzaju
+                wypoczynku. Umowa niezgodna z regułami nie zostanie zapisana; usługi bez kategorii nie mają reguł.</p>
             <p class="muted" th:if="*{items.isEmpty()}">Brak usług z ceną. Usługi i ceny ustawisz na stronie
                 „Usługi i cennik”.</p>
             <div class="table-wrap" th:unless="*{items.isEmpty()}">
@@ -84,6 +92,8 @@
                     <thead>
                     <tr>
                         <th>Usługa</th>
+                        <th>Kategoria i wykonawca</th>
+                        <th>Reguła oferty</th>
                         <th>Cena jednostkowa</th>
                         <th>W cenie (ilość)</th>
                         <th>Dodatkowo płatna (ilość)</th>
@@ -97,6 +107,13 @@
                             <input type="hidden" th:field="*{items[__${stat.index}__].serviceName}">
                             <input type="hidden" th:field="*{items[__${stat.index}__].priceInfo}">
                         </td>
+                        <td class="muted" th:with="hint=${hints.get(row.serviceId)}">
+                            <span th:if="${hint != null}" th:text="${hint.category}">Fitness</span>
+                            <span th:if="${hint != null and !hint.provider.isEmpty()}" th:text="'– ' + ${hint.provider}">SPA</span>
+                        </td>
+                        <td class="rule" th:with="hint=${hints.get(row.serviceId)}"
+                            th:attr="data-rule-all-inclusive=${hint?.allInclusive},data-rule-cruise=${hint?.cruise},data-rule-dynamic-package=${hint?.dynamicPackage}"
+                            th:text="${hint?.ruleFor(form.holidayType)}">W cenie</td>
                         <td class="muted" th:text="${row.priceInfo}">cennik: 50,00 zł</td>
                         <td>
                             <input type="number" class="qty" min="0" max="9999" step="1"
@@ -129,29 +146,28 @@
         type.addEventListener('change', function () {
             const option = type.options[type.selectedIndex];
             label.textContent = option.dataset.placeLabel || 'Miejsce wypoczynku / port rozpoczęcia rejsu';
+            showRules();
+            showWallet();
         });
-    })();
 
-    // Klient nie może być osobą towarzyszącą: wybrana jako klient znika z listy towarzyszących
-    // (i jest odznaczana, gdyby była wcześniej zaznaczona).
-    (function () {
-        const client = document.getElementById('clientId');
-        const labels = document.querySelectorAll('.checkbox-list label[data-person-id]');
+        // Portfel pasażera ma tylko wycieczkowiec; w innych formach pole jest ukryte i nie jest wysyłane.
+        function showWallet() {
+            const field = document.getElementById('walletField');
+            const input = document.getElementById('passengerWallet');
+            const option = type.options[type.selectedIndex];
+            const visible = option.dataset.wallet === 'true';
+            field.hidden = !visible;
+            input.disabled = !visible;
+        }
+        showWallet();
 
-        function syncCompanions() {
-            labels.forEach(function (label) {
-                const box = label.querySelector('input[type="checkbox"]');
-                const isClient = label.dataset.personId === client.value;
-                if (isClient) {
-                    box.checked = false;
-                }
-                box.disabled = isClient;
-                label.style.display = isClient ? 'none' : '';
+        // Reguła oferty każdej usługi zależy od rodzaju wypoczynku (tabela opcji wypoczynku).
+        function showRules() {
+            const attribute = 'data-rule-' + type.value.toLowerCase().replace(/_/g, '-');
+            document.querySelectorAll('td.rule').forEach(function (cell) {
+                cell.textContent = (type.value && cell.getAttribute(attribute)) || '–';
             });
         }
-
-        client.addEventListener('change', syncCompanions);
-        syncCompanions();
     })();
 </script>
 </body>

@@ -1,5 +1,7 @@
 package pl.agh.to.biuropodrozy.contract;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -19,8 +21,8 @@ import pl.agh.to.biuropodrozy.person.PersonService;
  * Zawieranie, zmiana i usuwanie umów.
  *
  * <p>Tworzenie i edycja całej umowy (dane, uczestnicy, pozycje) przebiega w jednej transakcji:
- * błąd dowolnego elementu, np. pozycji z niepoprawną ilością, wycofuje całą operację
- * i w bazie zostaje poprzedni stan.
+ * błąd dowolnego elementu, np. pozycji z niepoprawną ilością albo niezgodnej z ofertą formy
+ * wypoczynku, wycofuje całą operację i w bazie zostaje poprzedni stan.
  */
 @Service
 @Transactional(readOnly = true)
@@ -62,11 +64,13 @@ public class ContractService {
         if (contracts.existsByNumberIgnoreCase(contract.getNumber())) {
             throw duplicateNumber(contract.getNumber());
         }
+        contract.changePassengerWallet(draft.passengerWallet());
         contract.replaceCompanions(loadPeople(draft.companionIds()));
         requireDistinctLines(draft.items());
         for (ItemLine line : draft.items()) {
             contract.addItem(currentPriceOf(catalog.getService(line.serviceId())), line.quantity(), line.charge());
         }
+        contract.checkOffer();
         return contracts.save(contract);
     }
 
@@ -92,14 +96,90 @@ public class ContractService {
         contract.reschedule(new TravelPeriod(draft.startDate(), draft.endDate()));
         contract.changePlace(draft.place());
         contract.changeBasePrice(draft.basePrice());
+        contract.changePassengerWallet(draft.passengerWallet());
         synchronizeItems(contract, draft.items());
+        // Błąd cofa transakcję, więc niezgodna z ofertą umowa nie trafia do bazy.
+        contract.checkOffer();
         return contract;
     }
 
-    /** Usuwa umowę wraz z jej pozycjami i powiązaniami z uczestnikami; osoby, usługi i biuro zostają. */
+    /**
+     * Zamawia usługę dodatkową w zawartej umowie: dodaje pozycję dodatkowo płatną po cenie z bieżącego
+     * cennika albo, gdy umowa ma już taką pozycję, zwiększa jej ilość (cena uzgodniona wcześniej zostaje).
+     * Zamówienie musi być zgodne z ofertą formy wypoczynku, a koszt pokrywa portfel pasażera
+     * (wycieczkowiec) lub zwiększa należność.
+     */
+    @Transactional
+    public TravelContract orderExtra(Long contractId, Long serviceId, int quantity) {
+        if (quantity < 1) {
+            throw new IllegalArgumentException(
+                    "Ilość musi być liczbą całkowitą od 1 do " + ContractItem.MAX_QUANTITY + ".");
+        }
+        TravelContract contract = get(contractId);
+        TravelService service = catalog.getService(requiredId(serviceId, "Usługa"));
+        ContractItem existing = contract.findItem(service, ItemCharge.EXTRA);
+        if (existing != null) {
+            contract.changeItemQuantity(existing, existing.getQuantity() + quantity);
+        } else {
+            contract.addItem(currentPriceOf(service), quantity, ItemCharge.EXTRA);
+        }
+        contract.checkOffer();
+        return contract;
+    }
+
+    /**
+     * Wycofuje usługę dodatkową z umowy. Usługi wliczonej w cenę nie wycofuje się tą drogą,
+     * bo jest częścią uzgodnionej oferty (zmienia ją edycja umowy).
+     */
+    @Transactional
+    public TravelContract cancelExtra(Long contractId, Long itemId) {
+        TravelContract contract = get(contractId);
+        ContractItem item = contract.getItems().stream()
+                .filter(candidate -> candidate.getId() != null && candidate.getId().equals(itemId))
+                .findFirst()
+                .orElseThrow(() -> new NotFoundException("Pozycja umowy", itemId));
+        if (item.getCharge() != ItemCharge.EXTRA) {
+            throw new IllegalArgumentException("Usługa „" + item.getServiceName()
+                    + "” jest wliczona w cenę umowy; zmień ją w edycji umowy.");
+        }
+        contract.removeItem(item);
+        contract.checkOffer();
+        return contract;
+    }
+
+    /**
+     * Usuwa umowę wraz z jej pozycjami i powiązaniami z uczestnikami; osoby, usługi i biuro zostają.
+     * Umowy z zaksięgowanymi wpłatami nie można usunąć: wpłaty są dokumentem księgowości.
+     */
     @Transactional
     public void delete(Long id) {
-        contracts.delete(get(id));
+        TravelContract contract = get(id);
+        if (!contract.getPayments().isEmpty()) {
+            throw new IllegalArgumentException("Nie można usunąć umowy " + contract.getNumber()
+                    + ": ma zaksięgowane wpłaty (" + contract.getPayments().size()
+                    + "). Najpierw usuń błędne wpłaty w księgowości.");
+        }
+        contracts.delete(contract);
+    }
+
+    /** Rejestruje wpłatę klienta na poczet umowy (robi to księgowość). */
+    @Transactional
+    public TravelContract recordPayment(Long contractId, BigDecimal amount, LocalDate paidOn, String description) {
+        TravelContract contract = get(contractId);
+        contract.recordPayment(amount, paidOn, description);
+        return contract;
+    }
+
+    /** Usuwa zaksięgowaną wpłatę (np. omyłkową). */
+    @Transactional
+    public TravelContract removePayment(Long contractId, Long paymentId) {
+        TravelContract contract = get(contractId);
+        Payment payment = contract.getPayments().stream()
+                .filter(candidate -> candidate.getId() != null && candidate.getId().equals(paymentId))
+                .findFirst()
+                .orElseThrow(() -> new NotFoundException("Wpłata", paymentId));
+        contract.removePayment(payment);
+        return contract;
     }
 
     private void synchronizeItems(TravelContract contract, List<ItemLine> lines) {

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Rozliczenie umowy ' + ${contract.number})}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('accounting')}"></header>
+<main>
+    <div class="page-header">
+        <h1 th:text="'Rozliczenie umowy ' + ${contract.number}">Rozliczenie umowy M1/001</h1>
+        <div class="actions">
+            <a class="button secondary" th:href="@{/accounting}">Wróć do zestawienia</a>
+        </div>
+    </div>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+
+    <section class="panel">
+        <dl class="details">
+            <dt>Klient</dt>
+            <dd th:text="${contract.client.fullName()}">Anna Kowalska</dd>
+            <dt>Rodzaj wypoczynku</dt>
+            <dd th:text="${contract.holidayType.displayName()}">Wycieczkowiec</dd>
+            <dt>Termin</dt>
+            <dd th:text="${@fmt.period(contract.period)}">10.07.2027 – 17.07.2027 (8 dni)</dd>
+            <dt>Cena bazowa</dt>
+            <dd th:text="${@fmt.money(contract.basePrice)}">2 400,00 zł</dd>
+            <dt>Usługi dodatkowo płatne</dt>
+            <dd th:text="${@fmt.money(contract.extrasAmount())}">100,00 zł</dd>
+            <th:block th:if="${contract.holidayType.hasPassengerWallet()}">
+                <dt>Pokryte z portfela pasażera</dt>
+                <dd th:text="${@fmt.money(contract.walletUsed())}">100,00 zł</dd>
+            </th:block>
+            <dt>Należność razem</dt>
+            <dd><strong th:text="${@fmt.money(contract.totalAmount())}">2 500,00 zł</strong></dd>
+            <dt>Wpłacono</dt>
+            <dd th:text="${@fmt.money(contract.totalPaid())}">1 000,00 zł</dd>
+            <dt>Saldo</dt>
+            <dd><strong th:text="${@fmt.money(contract.balance())}">1 500,00 zł</strong>
+                <span class="muted" th:text="'(' + ${contract.paymentStatus().displayName()} + ')'">(Częściowo opłacona)</span>
+            </dd>
+        </dl>
+        <p><a th:href="@{/contracts/{id}(id=${contract.id})}">Pokaż pełną umowę</a></p>
+    </section>
+
+    <h2>Wpłaty</h2>
+    <p class="muted" th:if="${contract.payments.isEmpty()}">Brak zaksięgowanych wpłat.</p>
+    <div class="table-wrap" th:unless="${contract.payments.isEmpty()}">
+        <table>
+            <thead>
+            <tr>
+                <th>Data</th>
+                <th>Opis</th>
+                <th class="amount">Kwota</th>
+                <th>Akcje</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="payment : ${contract.payments}">
+                <td th:text="${@fmt.date(payment.paidOn)}">01.06.2027</td>
+                <td th:text="${payment.description}">Zaliczka</td>
+                <td class="amount" th:text="${@fmt.money(payment.amount)}">1 000,00 zł</td>
+                <td>
+                    <form method="post" th:if="${currentUser.accounting}"
+                          th:action="@{/accounting/contracts/{id}/payments/{paymentId}/delete(id=${contract.id},paymentId=${payment.id})}"
+                          onsubmit="return confirm('Usunąć tę wpłatę?');">
+                        <button type="submit" class="danger small">Usuń</button>
+                    </form>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <p class="muted" th:unless="${currentUser.accounting}">Wpłaty rejestruje księgowość. Aby zaksięgować lub usunąć
+        wpłatę, przełącz użytkownika na „Księgowość”.</p>
+    <section class="panel" th:if="${currentUser.accounting}">
+        <h2 style="margin-top: 0">Zaksięguj wpłatę</h2>
+        <form method="post" class="inline" th:action="@{/accounting/contracts/{id}/payments(id=${contract.id})}">
+            <div class="field">
+                <label for="amount">Kwota (zł)</label>
+                <input type="number" id="amount" name="amount" min="0.01" step="0.01">
+            </div>
+            <div class="field">
+                <label for="paidOn">Data wpłaty</label>
+                <input type="date" id="paidOn" name="paidOn">
+            </div>
+            <div class="field">
+                <label for="description">Opis (opcjonalnie)</label>
+                <input type="text" id="description" name="description" maxlength="200">
+            </div>
+            <button type="submit">Zaksięguj</button>
+        </form>
+    </section>
+</main>
+</body>
+</html>

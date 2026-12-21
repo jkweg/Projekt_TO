@@ -7,8 +7,8 @@
     <div class="page-header">
         <h1 th:text="'Umowa ' + ${contract.number}">Umowa M1/001</h1>
         <div class="actions">
-            <a class="button" th:href="@{/contracts/{id}/edit(id=${contract.id})}">Edytuj</a>
-            <form method="post" th:action="@{/contracts/{id}/delete(id=${contract.id})}"
+            <a class="button" th:if="${currentUser.agency}" th:href="@{/contracts/{id}/edit(id=${contract.id})}">Edytuj</a>
+            <form method="post" th:if="${currentUser.agency}" th:action="@{/contracts/{id}/delete(id=${contract.id})}"
                   onsubmit="return confirm('Usunąć tę umowę razem z jej pozycjami?');">
                 <button type="submit" class="danger">Usuń umowę</button>
             </form>
@@ -37,7 +37,36 @@
             <dd th:text="${contract.place}">Gdynia</dd>
             <dt>Cena bazowa</dt>
             <dd th:text="${@fmt.money(contract.basePrice)}">2 400,00 zł</dd>
+            <th:block th:if="${contract.holidayType.hasPassengerWallet()}">
+                <dt>Portfel pasażera</dt>
+                <dd>
+                    <span th:text="${@fmt.money(contract.passengerWallet)}">1 000,00 zł</span>
+                    <span class="muted"
+                          th:text="'(wykorzystano ' + ${@fmt.money(contract.walletUsed())} + ', zostało ' + ${@fmt.money(contract.walletRemaining())} + ')'">(wykorzystano ...)</span>
+                </dd>
+            </th:block>
         </dl>
+    </section>
+
+    <section class="panel">
+        <h2 style="margin-top: 0">Rozliczenie</h2>
+        <dl class="details">
+            <dt>Należność</dt>
+            <dd th:text="${@fmt.money(contract.totalAmount())}">2 500,00 zł</dd>
+            <dt>Wpłacono</dt>
+            <dd th:text="${@fmt.money(contract.totalPaid())}">1 000,00 zł</dd>
+            <dt>Saldo</dt>
+            <dd>
+                <span th:text="${@fmt.money(contract.balance())}">1 500,00 zł</span>
+                <span class="muted" th:text="'(' + ${contract.paymentStatus().displayName()} + ')'">(Częściowo opłacona)</span>
+            </dd>
+        </dl>
+        <p class="muted" th:if="${contract.payments.isEmpty()}">Brak zaksięgowanych wpłat.</p>
+        <ul th:unless="${contract.payments.isEmpty()}">
+            <li th:each="payment : ${contract.payments}"
+                th:text="${@fmt.date(payment.paidOn)} + ': ' + ${@fmt.money(payment.amount)} + (${payment.description != null} ? ' – ' + ${payment.description} : '')">01.06.2027: 1 000,00 zł</li>
+        </ul>
+        <p><a th:href="@{/accounting/contracts/{id}(id=${contract.id})}">Rozliczenie w księgowości</a></p>
     </section>
 
     <h2>Usługi</h2>
@@ -51,6 +80,7 @@
                 <th class="amount">Cena jednostkowa</th>
                 <th class="amount">Ilość</th>
                 <th class="amount">Kwota</th>
+                <th></th>
             </tr>
             </thead>
             <tbody th:unless="${contract.items.isEmpty()}">
@@ -67,24 +97,59 @@
                     <span th:if="${item.includedInPrice}" class="muted">w cenie</span>
                     <span th:unless="${item.includedInPrice}" th:text="${@fmt.money(item.subtotal())}">100,00 zł</span>
                 </td>
+                <td>
+                    <form method="post" th:if="${currentUser.agency and !item.includedInPrice}"
+                          th:action="@{/contracts/{id}/items/{itemId}/delete(id=${contract.id},itemId=${item.id})}"
+                          onsubmit="return confirm('Wycofać tę usługę dodatkową z umowy?');">
+                        <button type="submit" class="secondary small">Wycofaj</button>
+                    </form>
+                </td>
             </tr>
             </tbody>
             <tfoot>
             <tr>
                 <td colspan="4">Cena bazowa</td>
                 <td class="amount" th:text="${@fmt.money(contract.basePrice)}">2 400,00 zł</td>
+                <td></td>
             </tr>
             <tr>
                 <td colspan="4">Usługi dodatkowo płatne</td>
                 <td class="amount" th:text="${@fmt.money(contract.extrasAmount())}">100,00 zł</td>
+                <td></td>
+            </tr>
+            <tr th:if="${contract.holidayType.hasPassengerWallet()}">
+                <td colspan="4">Pokryte z portfela pasażera</td>
+                <td class="amount" th:text="'−' + ${@fmt.money(contract.walletUsed())}">−100,00 zł</td>
+                <td></td>
             </tr>
             <tr class="total">
                 <td colspan="4">Należność razem</td>
                 <td class="amount" th:text="${@fmt.money(contract.totalAmount())}">2 500,00 zł</td>
+                <td></td>
             </tr>
             </tfoot>
         </table>
     </div>
+    <section class="panel" th:if="${currentUser.agency and !orderable.isEmpty()}">
+        <h2 style="margin-top: 0">Zamów usługę dodatkową</h2>
+        <p class="muted">Usługa dostaje bieżącą cenę z cennika i zwiększa należność (na wycieczkowcu najpierw
+            wykorzystywany jest portfel pasażera). Zamówienie musi być zgodne z ofertą rodzaju wypoczynku.</p>
+        <form method="post" class="inline" th:action="@{/contracts/{id}/extras(id=${contract.id})}">
+            <div class="field">
+                <label for="extraServiceId">Usługa</label>
+                <select id="extraServiceId" name="serviceId">
+                    <option th:each="entry : ${orderable}" th:value="${entry.service.id}"
+                            th:text="${entry.service.name + ' – ' + @fmt.money(entry.price)}">Fitness – 50,00 zł</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="extraQuantity">Ilość</label>
+                <input id="extraQuantity" type="number" name="quantity" class="qty" min="1" max="9999" step="1" value="1">
+            </div>
+            <button type="submit">Zamów</button>
+        </form>
+    </section>
+    <p class="muted" th:if="${currentUser.agency and orderable.isEmpty()}">Brak usług z ceną, które można dozamówić w tej formie wypoczynku.</p>
     <p class="muted">Ceny pozycji pochodzą z cennika z chwili ich dodania do umowy; późniejsza zmiana cennika
         nie zmienia tej umowy.</p>
 </main>

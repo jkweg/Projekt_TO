@@ -9,6 +9,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -21,6 +23,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import pl.agh.to.biuropodrozy.agency.TravelAgencyService;
 import pl.agh.to.biuropodrozy.catalog.CatalogService;
 import pl.agh.to.biuropodrozy.catalog.PriceListEntry;
+import pl.agh.to.biuropodrozy.catalog.ServiceCategory;
 import pl.agh.to.biuropodrozy.catalog.TravelService;
 import pl.agh.to.biuropodrozy.contract.ContractForm.ItemRow;
 import pl.agh.to.biuropodrozy.person.PersonService;
@@ -36,14 +39,19 @@ public class ContractController {
 
     private static final String FORM_VIEW = "contracts/form";
 
+    /** Przykładowa wysokość portfela pasażera podpowiadana w nowej umowie (z zadania m2). */
+    private static final BigDecimal SUGGESTED_PASSENGER_WALLET = new BigDecimal("1000");
+
     private final ContractService contracts;
     private final TravelAgencyService agencies;
     private final PersonService people;
     private final CatalogService catalog;
     private final ViewFormat format;
+    private final MessageSource messages;
 
     public ContractController(ContractService contracts, TravelAgencyService agencies, PersonService people,
-                              CatalogService catalog, ViewFormat format) {
+                              CatalogService catalog, ViewFormat format, MessageSource messages) {
+        this.messages = messages;
         this.contracts = contracts;
         this.agencies = agencies;
         this.people = people;
@@ -59,13 +67,64 @@ public class ContractController {
 
     @GetMapping("/{id}")
     public String details(@PathVariable Long id, Model model) {
-        model.addAttribute("contract", contracts.get(id));
+        TravelContract contract = contracts.get(id);
+        model.addAttribute("contract", contract);
+        model.addAttribute("orderable", orderableExtras(contract));
         return "contracts/details";
+    }
+
+    /** Usługa, którą można dozamówić do umowy, razem z bieżącą ceną z cennika. */
+    public record OrderableService(TravelService service, BigDecimal price) {
+    }
+
+    /**
+     * Usługi z cennika, które można dozamówić jako dodatkowo płatne w formie wypoczynku tej umowy:
+     * usługi bez kategorii oraz te, których reguła dopuszcza usługę płatną.
+     */
+    private List<OrderableService> orderableExtras(TravelContract contract) {
+        return catalog.findPriceList().stream()
+                .filter(entry -> !entry.getService().isClassified() || contract.getHolidayType()
+                        .ruleFor(entry.getService().getCategory()).allows(ItemCharge.EXTRA))
+                .map(entry -> new OrderableService(entry.getService(), entry.getUnitPrice()))
+                .toList();
+    }
+
+    @PostMapping("/{id}/extras")
+    public String orderExtra(@PathVariable Long id, @ModelAttribute ExtraOrderForm form, BindingResult result,
+                             Locale locale, RedirectAttributes redirect) {
+        if (result.hasErrors()) {
+            FlashMessages.error(redirect, "Zamówienie usługi: " + messages.getMessage(result.getAllErrors().get(0), locale));
+            return "redirect:/contracts/" + id;
+        }
+        try {
+            TravelContract contract = contracts.orderExtra(id, form.getServiceId(),
+                    form.getQuantity() == null ? 0 : form.getQuantity());
+            ContractItem item = contract.findItem(catalog.getService(form.getServiceId()), ItemCharge.EXTRA);
+            FlashMessages.success(redirect, "Zamówiono usługę „" + item.getServiceName() + "” (razem "
+                    + item.getQuantity() + " szt. po " + format.money(item.getAgreedUnitPrice())
+                    + "). Należność: " + format.money(contract.totalAmount()) + ".");
+        } catch (IllegalArgumentException e) {
+            FlashMessages.error(redirect, "Zamówienie usługi: " + e.getMessage());
+        }
+        return "redirect:/contracts/" + id;
+    }
+
+    @PostMapping("/{id}/items/{itemId}/delete")
+    public String cancelExtra(@PathVariable Long id, @PathVariable Long itemId, RedirectAttributes redirect) {
+        try {
+            TravelContract contract = contracts.cancelExtra(id, itemId);
+            FlashMessages.success(redirect, "Wycofano usługę dodatkową. Należność: "
+                    + format.money(contract.totalAmount()) + ".");
+        } catch (IllegalArgumentException e) {
+            FlashMessages.error(redirect, "Wycofanie usługi: " + e.getMessage());
+        }
+        return "redirect:/contracts/" + id;
     }
 
     @GetMapping("/new")
     public String newContract(Model model) {
         ContractForm form = new ContractForm();
+        form.setPassengerWallet(SUGGESTED_PASSENGER_WALLET);
         form.setItems(serviceRows(null));
         return showForm(model, form, null);
     }
@@ -113,9 +172,14 @@ public class ContractController {
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable Long id, RedirectAttributes redirect) {
         String number = contracts.get(id).getNumber();
-        contracts.delete(id);
-        FlashMessages.success(redirect, "Usunięto umowę " + number + ".");
-        return "redirect:/contracts";
+        try {
+            contracts.delete(id);
+            FlashMessages.success(redirect, "Usunięto umowę " + number + ".");
+            return "redirect:/contracts";
+        } catch (IllegalArgumentException e) {
+            FlashMessages.error(redirect, e.getMessage());
+            return "redirect:/contracts/" + id;
+        }
     }
 
     private String showForm(Model model, ContractForm form, Long editedId) {
@@ -124,7 +188,46 @@ public class ContractController {
         model.addAttribute("agencies", agencies.findAll());
         model.addAttribute("people", people.findAll());
         model.addAttribute("holidayTypes", HolidayType.values());
+        model.addAttribute("hints", serviceHints());
         return FORM_VIEW;
+    }
+
+    /**
+     * Podpowiedź przy usłudze w formularzu: kategoria, wykonawca i reguła oferty dla każdej formy
+     * wypoczynku. Formularz pokazuje regułę wybranej formy; zapis i tak sprawdza ją po stronie serwera.
+     */
+    public record ServiceHint(String category, String provider,
+                              String allInclusive, String cruise, String dynamicPackage) {
+
+        private static final String NONE = "–";
+
+        /** Reguła dla formy wypoczynku albo „–”, gdy forma nie jest wybrana lub usługa nie ma kategorii. */
+        public String ruleFor(HolidayType type) {
+            if (type == null) {
+                return NONE;
+            }
+            return switch (type) {
+                case ALL_INCLUSIVE -> allInclusive;
+                case CRUISE -> cruise;
+                case DYNAMIC_PACKAGE -> dynamicPackage;
+            };
+        }
+    }
+
+    private Map<Long, ServiceHint> serviceHints() {
+        return catalog.findAllServices().stream().collect(Collectors.toMap(
+                TravelService::getId, ContractController::hintFor, (a, b) -> a, LinkedHashMap::new));
+    }
+
+    private static ServiceHint hintFor(TravelService service) {
+        ServiceCategory category = service.getCategory();
+        if (category == null) {
+            return new ServiceHint("bez kategorii", "", "–", "–", "–");
+        }
+        return new ServiceHint(category.displayName(), service.getProvider().getName(),
+                HolidayType.ALL_INCLUSIVE.ruleFor(category).description(),
+                HolidayType.CRUISE.ruleFor(category).description(),
+                HolidayType.DYNAMIC_PACKAGE.ruleFor(category).description());
     }
 
     /**

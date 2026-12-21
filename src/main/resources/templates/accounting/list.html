@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Księgowość')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('accounting')}"></header>
+<main>
+    <h1>Księgowość</h1>
+    <p class="muted">Rozliczenia wszystkich umów: należność wynika z ceny bazowej i usług dodatkowych (z uwzględnieniem
+        portfela pasażera), saldo z różnicy między należnością a wpłatami. Wpłaty rejestruje się w rozliczeniu umowy.</p>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+
+    <section class="panel">
+        <form method="get" class="inline" th:action="@{/accounting}">
+            <div class="field">
+                <label for="status">Pokaż umowy</label>
+                <select id="status" name="status" onchange="this.form.submit()">
+                    <option value="">wszystkie</option>
+                    <option th:each="s : ${statuses}" th:value="${s.name()}" th:text="${s.displayName()}"
+                            th:selected="${s == selectedStatus}">Opłacona</option>
+                </select>
+            </div>
+            <noscript><button type="submit" class="secondary small">Filtruj</button></noscript>
+        </form>
+        <dl class="details">
+            <dt>Liczba umów</dt>
+            <dd th:text="${totals.contractCount}">3</dd>
+            <dt>Należność razem</dt>
+            <dd th:text="${@fmt.money(totals.due)}">7 500,00 zł</dd>
+            <dt>Wpłaty razem</dt>
+            <dd th:text="${@fmt.money(totals.paid)}">2 000,00 zł</dd>
+            <dt>Do zapłaty</dt>
+            <dd th:text="${@fmt.money(totals.outstanding)}">5 500,00 zł</dd>
+            <dt>Nadpłaty</dt>
+            <dd th:text="${@fmt.money(totals.overpaid)}">0,00 zł</dd>
+        </dl>
+    </section>
+
+    <p class="muted" th:if="${statements.isEmpty()}">Brak umów do rozliczenia.</p>
+    <div class="table-wrap" th:unless="${statements.isEmpty()}">
+        <table>
+            <thead>
+            <tr>
+                <th>Numer</th>
+                <th>Klient</th>
+                <th>Rodzaj wypoczynku</th>
+                <th class="amount">Należność</th>
+                <th class="amount">Wpłaty</th>
+                <th class="amount">Saldo</th>
+                <th>Status</th>
+                <th>Akcje</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="contract : ${statements}">
+                <td th:text="${contract.number}">M1/001</td>
+                <td th:text="${contract.client.fullName()}">Anna Kowalska</td>
+                <td th:text="${contract.holidayType.displayName()}">Wycieczkowiec</td>
+                <td class="amount" th:text="${@fmt.money(contract.totalAmount())}">2 500,00 zł</td>
+                <td class="amount" th:text="${@fmt.money(contract.totalPaid())}">1 000,00 zł</td>
+                <td class="amount" th:text="${@fmt.money(contract.balance())}">1 500,00 zł</td>
+                <td th:text="${contract.paymentStatus().displayName()}">Częściowo opłacona</td>
+                <td>
+                    <a class="button secondary small" th:href="@{/accounting/contracts/{id}(id=${contract.id})}"
+                       th:text="${currentUser.accounting} ? 'Rozlicz' : 'Pokaż'">Rozlicz</a>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>

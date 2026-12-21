@@ -19,13 +19,17 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import org.hibernate.annotations.ColumnDefault;
 import pl.agh.to.biuropodrozy.agency.TravelAgency;
 import pl.agh.to.biuropodrozy.catalog.PriceListEntry;
+import pl.agh.to.biuropodrozy.catalog.ServiceCategory;
 import pl.agh.to.biuropodrozy.catalog.TravelService;
 import pl.agh.to.biuropodrozy.common.MoneyRules;
 import pl.agh.to.biuropodrozy.common.TextRules;
@@ -41,13 +45,25 @@ import pl.agh.to.biuropodrozy.person.Person;
  * <p>Należność = cena bazowa + suma (ilość × uzgodniona cena) pozycji dodatkowo płatnych.
  * Należność nie jest zapisywana w bazie: zawsze wynika z ceny bazowej i pozycji,
  * więc nie może się z nimi rozjechać.
+ *
+ * <p>Umowa wycieczkowca ma portfel pasażera: kwotę, z której pokrywane są usługi dodatkowo płatne.
+ * Wartość ponad portfel klient dopłaca, więc należność = cena bazowa + dopłata ponad portfel
+ * ({@link #surcharge()}). Portfel także nie jest zapisywany jako suma: zapisana jest tylko jego wysokość.
+ *
+ * <p>Księgowość rejestruje wpłaty klienta ({@link Payment}). Saldo i status rozliczenia wynikają
+ * z należności i sumy wpłat, więc nie są zapisywane w bazie.
+ *
+ * <p>Usługi z kategorią podlegają regułom oferty formy wypoczynku (tabela opcji z m2, {@link OfferRule}).
+ * Pojedynczą pozycję sprawdza {@link #addItem}, a całą umowę (limity w cenie, wymagane usługi
+ * dynamicznego pakietu) {@link #checkOffer()}, który wywołują serwis i import CSV po złożeniu umowy.
  */
 @Entity
 @Table(name = "travel_contract",
         uniqueConstraints = @UniqueConstraint(name = "uk_travel_contract_number", columnNames = "contract_number"),
         check = {
                 @CheckConstraint(name = "ck_travel_contract_dates", constraint = "end_date >= start_date"),
-                @CheckConstraint(name = "ck_travel_contract_base_price", constraint = "base_price >= 0")
+                @CheckConstraint(name = "ck_travel_contract_base_price", constraint = "base_price >= 0"),
+                @CheckConstraint(name = "ck_travel_contract_wallet", constraint = "passenger_wallet >= 0")
         })
 public class TravelContract {
 
@@ -86,6 +102,14 @@ public class TravelContract {
     private BigDecimal basePrice;
 
     /**
+     * Portfel pasażera: kwota dostępna na usługi dodatkowo płatne (tylko wycieczkowiec, np. 1000 zł).
+     * Domyślnie 0, więc umowy z m1 i umowy innych form wypoczynku nie mają portfela.
+     */
+    @Column(name = "passenger_wallet", nullable = false, precision = MoneyRules.PRECISION, scale = MoneyRules.SCALE)
+    @ColumnDefault("0")
+    private BigDecimal passengerWallet = BigDecimal.ZERO.setScale(MoneyRules.SCALE);
+
+    /**
      * Tabela łącząca contract_companion; para (umowa, osoba) jest unikalna.
      * Zbiór, a nie lista z kolumną kolejności: zmiana składu lub kolejności osób nie przepisuje
      * wierszy pozycja po pozycji, więc nie narusza unikalności pary. Po odczycie z bazy osoby
@@ -108,6 +132,11 @@ public class TravelContract {
     @OneToMany(mappedBy = "contract", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id ASC")
     private Set<ContractItem> items = new LinkedHashSet<>();
+
+    /** Wpłaty klienta; żyją tylko w umowie, tak jak jej pozycje. */
+    @OneToMany(mappedBy = "contract", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("paidOn ASC, id ASC")
+    private Set<Payment> payments = new LinkedHashSet<>();
 
     /** Wymagany przez JPA. */
     protected TravelContract() {
@@ -172,6 +201,16 @@ public class TravelContract {
 
     public void changeBasePrice(BigDecimal newBasePrice) {
         this.basePrice = MoneyRules.requireNonNegativeAmount(newBasePrice, "Cena bazowa");
+    }
+
+    /**
+     * Ustala wysokość portfela pasażera. Brak wartości oznacza 0. Czy portfel w ogóle może być
+     * na umowie danej formy wypoczynku, sprawdza {@link #checkOffer()}.
+     */
+    public void changePassengerWallet(BigDecimal newWallet) {
+        this.passengerWallet = newWallet == null
+                ? BigDecimal.ZERO.setScale(MoneyRules.SCALE)
+                : MoneyRules.requireNonNegativeAmount(newWallet, "Portfel pasażera");
     }
 
     // --- Uczestnicy ---
@@ -241,6 +280,7 @@ public class TravelContract {
         required(currentPrice, "Pozycja cennika");
         TravelService service = currentPrice.getService();
         requireNoItem(service, charge);
+        requireAllowedByOffer(service, charge);
         ContractItem item = new ContractItem(this, service, currentPrice.getUnitPrice(), quantity, charge);
         items.add(item);
         return item;
@@ -258,6 +298,68 @@ public class TravelContract {
         ContractItem item = new ContractItem(this, service, serviceName, agreedUnitPrice, quantity, charge);
         items.add(item);
         return item;
+    }
+
+    /**
+     * Sprawdza całą umowę względem oferty jej formy wypoczynku: każda pozycja usługi z kategorią
+     * musi być zgodna z regułą (np. masaż nie bywa „w cenie” na All Inclusive), liczba sztuk w cenie
+     * nie może przekraczać dziennego limitu na osobę (przekąski i drinki na wycieczkowcu),
+     * a dynamiczny pakiet musi zawierać co najmniej jedną usługę. Usługi bez kategorii (jak w m1)
+     * nie podlegają regułom. Metoda nic nie zmienia; przy naruszeniu zgłasza wyjątek z opisem.
+     */
+    public void checkOffer() {
+        if (passengerWallet.signum() > 0 && !holidayType.hasPassengerWallet()) {
+            throw new IllegalArgumentException("Portfel pasażera jest dostępny tylko w formie wypoczynku „"
+                    + HolidayType.CRUISE.displayName() + "”, a umowa ma formę „" + holidayType.displayName() + "”.");
+        }
+        if (holidayType.requiresOrderedService() && items.isEmpty()) {
+            throw new IllegalArgumentException(holidayType.displayName()
+                    + " wymaga zamówienia co najmniej jednej usługi.");
+        }
+        Map<ServiceCategory, Integer> includedByCategory = new EnumMap<>(ServiceCategory.class);
+        for (ContractItem item : items) {
+            TravelService service = item.getService();
+            requireAllowedByOffer(service, item.getCharge());
+            if (service.isClassified() && item.isIncludedInPrice()) {
+                includedByCategory.merge(service.getCategory(), item.getQuantity(), Integer::sum);
+            }
+        }
+        int participants = participantsCount();
+        long days = getPeriod().days();
+        includedByCategory.forEach((category, included) -> {
+            OfferRule rule = holidayType.ruleFor(category);
+            if (rule.hasIncludedLimit() && included > rule.includedLimit(days, participants)) {
+                throw new IllegalArgumentException("Kategoria „" + category.displayName() + "”: w cenie jest "
+                        + included + " szt., a limit wynosi " + rule.includedLimit(days, participants)
+                        + " (" + rule.perPersonPerDay() + " dziennie na osobę × " + days + " dni × "
+                        + participants + " os.). Nadwyżkę dolicz jako dodatkowo płatną.");
+            }
+        });
+    }
+
+    private void requireAllowedByOffer(TravelService service, ItemCharge charge) {
+        if (!service.isClassified()) {
+            return;
+        }
+        ServiceCategory category = service.getCategory();
+        OfferRule rule = holidayType.ruleFor(category);
+        String subject = "Usługa „" + service.getName() + "” (" + category.displayName() + ")";
+        if (!rule.isAvailable()) {
+            throw new IllegalArgumentException(subject + " nie jest dostępna w formie wypoczynku „"
+                    + holidayType.displayName() + "”.");
+        }
+        if (!rule.allows(charge)) {
+            throw new IllegalArgumentException(subject + (charge == ItemCharge.EXTRA
+                    ? " jest w formie wypoczynku „" + holidayType.displayName()
+                    + "” zawsze w cenie i nie może być dodatkowo płatna."
+                    : " nie może być wliczona w cenę w formie wypoczynku „" + holidayType.displayName()
+                    + "” (reguła: " + rule.description() + ")."));
+        }
+    }
+
+    /** Liczba uczestników: klient i osoby towarzyszące. */
+    public int participantsCount() {
+        return 1 + companions.size();
     }
 
     private void requireNoItem(TravelService service, ItemCharge charge) {
@@ -292,9 +394,67 @@ public class TravelContract {
                 .reduce(BigDecimal.ZERO.setScale(MoneyRules.SCALE), BigDecimal::add);
     }
 
-    /** Należność za umowę: cena bazowa + dodatkowo płatne pozycje. */
+    /** Część dodatkowo płatnych pozycji, którą pokrywa portfel pasażera (nie więcej niż portfel). */
+    public BigDecimal walletUsed() {
+        return passengerWallet.min(extrasAmount());
+    }
+
+    /** Kwota portfela, która nie została wykorzystana. */
+    public BigDecimal walletRemaining() {
+        return passengerWallet.subtract(walletUsed());
+    }
+
+    /** Dopłata klienta: dodatkowo płatne pozycje ponad portfel pasażera. */
+    public BigDecimal surcharge() {
+        return extrasAmount().subtract(walletUsed());
+    }
+
+    /**
+     * Należność za umowę: cena bazowa + dopłata. Bez portfela (0 zł) jest to cena bazowa
+     * plus wszystkie dodatkowo płatne pozycje, jak w m1.
+     */
     public BigDecimal totalAmount() {
-        return basePrice.add(extrasAmount());
+        return basePrice.add(surcharge());
+    }
+
+    // --- Wpłaty i rozliczenie ---
+
+    /** Rejestruje wpłatę klienta. Wpłata może przekroczyć należność (powstaje nadpłata). */
+    public Payment recordPayment(BigDecimal amount, LocalDate paidOn, String description) {
+        Payment payment = new Payment(this, amount, paidOn, description);
+        payments.add(payment);
+        return payment;
+    }
+
+    /** Usuwa błędnie zaksięgowaną wpłatę. */
+    public void removePayment(Payment payment) {
+        if (payment == null || payments.stream().noneMatch(existing -> existing == payment)) {
+            throw new IllegalArgumentException("Ta wpłata nie należy do umowy " + number + ".");
+        }
+        payments.remove(payment);
+    }
+
+    /** Suma zaksięgowanych wpłat. */
+    public BigDecimal totalPaid() {
+        return payments.stream()
+                .map(Payment::getAmount)
+                .reduce(BigDecimal.ZERO.setScale(MoneyRules.SCALE), BigDecimal::add);
+    }
+
+    /** Saldo do zapłaty: należność minus wpłaty; wartość ujemna oznacza nadpłatę. */
+    public BigDecimal balance() {
+        return totalAmount().subtract(totalPaid());
+    }
+
+    public PaymentStatus paymentStatus() {
+        int balanceSign = balance().signum();
+        if (balanceSign < 0) {
+            return PaymentStatus.OVERPAID;
+        }
+        if (balanceSign == 0) {
+            return PaymentStatus.PAID;
+        }
+        return payments.isEmpty() ? PaymentStatus.UNPAID : PaymentStatus.PARTIAL;
     }
 
     // --- Odczyt ---
@@ -331,12 +491,20 @@ public class TravelContract {
         return basePrice;
     }
 
+    public BigDecimal getPassengerWallet() {
+        return passengerWallet;
+    }
+
     public List<Person> getCompanions() {
         return List.copyOf(companions);
     }
 
     public List<ContractItem> getItems() {
         return List.copyOf(items);
+    }
+
+    public List<Payment> getPayments() {
+        return List.copyOf(payments);
     }
 
     // --- Pomocnicze ---

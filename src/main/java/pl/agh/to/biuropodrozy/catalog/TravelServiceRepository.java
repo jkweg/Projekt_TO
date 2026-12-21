@@ -1,11 +1,13 @@
 package pl.agh.to.biuropodrozy.catalog;
 
 import java.util.List;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 public interface TravelServiceRepository extends JpaRepository<TravelService, Long> {
 
+    @EntityGraph(attributePaths = "provider")
     List<TravelService> findAllByOrderByNameAscIdAsc();
 
     boolean existsByNameIgnoreCase(String name);
