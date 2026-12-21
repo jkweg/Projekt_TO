@@ -17,6 +17,9 @@ import org.apache.commons.csv.CSVFormat;
  *
  * <p>Rekordy są zapisywane w kolejności {@link RecordType}: obiekt wskazywany pojawia się
  * w pliku przed obiektem, który go wskazuje.
+ *
+ * <p>Format m2 rozszerza format m1 o rekordy PROVIDER (wykonawcy) i PAYMENT (wpłaty) oraz o kolumny
+ * na końcu nagłówka (kategoria i wykonawca usługi, portfel pasażera umowy, dane wpłaty).
  */
 public final class CsvLayout {
 
@@ -45,7 +48,15 @@ public final class CsvLayout {
         SERVICE_NAME("service_name"),
         AGREED_UNIT_PRICE("agreed_unit_price"),
         QUANTITY("quantity"),
-        CHARGE("charge");
+        CHARGE("charge"),
+        // Kolumny dodane w m2, na końcu nagłówka, aby plik z m1 był prefiksem nagłówka m2.
+        PROVIDER_ID("provider_id"),
+        PROVIDER_TYPE("provider_type"),
+        CATEGORY("category"),
+        PASSENGER_WALLET("passenger_wallet"),
+        AMOUNT("amount"),
+        PAID_ON("paid_on"),
+        DESCRIPTION("description");
 
         private final String header;
 
@@ -61,31 +72,54 @@ public final class CsvLayout {
     /**
      * Rodzaje rekordów i kolumny, które wypełniają. Cena bieżąca (PRICE.unit_price) i cena
      * uzgodniona w umowie (ITEM.agreed_unit_price) są w osobnych kolumnach, bo mogą się różnić.
+     *
+     * <p>Kolumny wymagane muszą mieć wartość w każdym wierszu danego rodzaju; kolumny opcjonalne
+     * (m2) mogą być puste, a w pliku w formacie m1 w ogóle ich nie ma.
      */
     public enum RecordType {
-        AGENCY(Column.ID, Column.NAME),
-        PERSON(Column.ID, Column.FIRST_NAME, Column.LAST_NAME),
-        SERVICE(Column.ID, Column.NAME),
-        PRICE(Column.ID, Column.SERVICE_ID, Column.UNIT_PRICE),
-        CONTRACT(Column.ID, Column.CONTRACT_NUMBER, Column.AGENCY_ID, Column.CLIENT_ID, Column.HOLIDAY_TYPE,
-                Column.START_DATE, Column.END_DATE, Column.PLACE, Column.BASE_PRICE),
-        COMPANION(Column.CONTRACT_ID, Column.PERSON_ID),
-        ITEM(Column.ID, Column.CONTRACT_ID, Column.SERVICE_ID, Column.SERVICE_NAME, Column.AGREED_UNIT_PRICE,
-                Column.QUANTITY, Column.CHARGE);
+        AGENCY(required(Column.ID, Column.NAME)),
+        PERSON(required(Column.ID, Column.FIRST_NAME, Column.LAST_NAME)),
+        PROVIDER(required(Column.ID, Column.NAME, Column.PROVIDER_TYPE)),
+        SERVICE(required(Column.ID, Column.NAME), Column.CATEGORY, Column.PROVIDER_ID),
+        PRICE(required(Column.ID, Column.SERVICE_ID, Column.UNIT_PRICE)),
+        CONTRACT(required(Column.ID, Column.CONTRACT_NUMBER, Column.AGENCY_ID, Column.CLIENT_ID,
+                Column.HOLIDAY_TYPE, Column.START_DATE, Column.END_DATE, Column.PLACE, Column.BASE_PRICE),
+                Column.PASSENGER_WALLET),
+        COMPANION(required(Column.CONTRACT_ID, Column.PERSON_ID)),
+        ITEM(required(Column.ID, Column.CONTRACT_ID, Column.SERVICE_ID, Column.SERVICE_NAME,
+                Column.AGREED_UNIT_PRICE, Column.QUANTITY, Column.CHARGE)),
+        PAYMENT(required(Column.ID, Column.CONTRACT_ID, Column.AMOUNT, Column.PAID_ON), Column.DESCRIPTION);
 
         private final List<Column> columns;
+        private final List<Column> optionalColumns;
 
-        RecordType(Column... columns) {
-            this.columns = List.of(columns);
+        RecordType(List<Column> columns, Column... optionalColumns) {
+            this.columns = columns;
+            this.optionalColumns = List.of(optionalColumns);
         }
 
-        /** Kolumny wypełniane przez ten rodzaj rekordu (wszystkie są wymagane). */
+        private static List<Column> required(Column... columns) {
+            return List.of(columns);
+        }
+
+        /** Kolumny wymagane przez ten rodzaj rekordu. */
         public List<Column> columns() {
             return columns;
+        }
+
+        /** Kolumny opcjonalne: mogą być puste, a w pliku w formacie m1 nie występują. */
+        public List<Column> optionalColumns() {
+            return optionalColumns;
         }
     }
 
     public static final String[] HEADER = Arrays.stream(Column.values()).map(Column::header).toArray(String[]::new);
+
+    /**
+     * Nagłówek pliku w formacie m1 (do kolumny {@code charge}). Import nadal go przyjmuje:
+     * kolumn dodanych w m2 jest wtedy brak, a odpowiadające im dane są puste.
+     */
+    public static final String[] LEGACY_HEADER = Arrays.copyOf(HEADER, Column.CHARGE.ordinal() + 1);
 
     /** Format zapisu: nagłówek, przecinek, cudzysłowy tylko tam, gdzie są potrzebne, końce linii CRLF. */
     public static final CSVFormat WRITE_FORMAT = CSVFormat.DEFAULT.builder()

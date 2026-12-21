@@ -8,11 +8,15 @@ import java.io.IOException;
 import java.io.StringWriter;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.apache.commons.csv.CSVPrinter;
 import org.junit.jupiter.api.Test;
+import pl.agh.to.biuropodrozy.catalog.ServiceCategory;
 import pl.agh.to.biuropodrozy.contract.ContractItem;
+import pl.agh.to.biuropodrozy.contract.Payment;
 import pl.agh.to.biuropodrozy.contract.TravelContract;
 import pl.agh.to.biuropodrozy.csv.CsvLayout.Column;
 import pl.agh.to.biuropodrozy.csv.CsvLayout.RecordType;
@@ -37,6 +41,20 @@ class CsvDataReaderTest {
 
     private static Row service(long id, String name) {
         return CsvLayout.row(RecordType.SERVICE).set(Column.ID, id).set(Column.NAME, name);
+    }
+
+    private static Row provider(long id, String name, String type) {
+        return CsvLayout.row(RecordType.PROVIDER).set(Column.ID, id).set(Column.NAME, name)
+                .set(Column.PROVIDER_TYPE, type);
+    }
+
+    private static Row categorized(long id, String name, String category, Long providerId) {
+        return service(id, name).set(Column.CATEGORY, category).set(Column.PROVIDER_ID, providerId);
+    }
+
+    private static Row payment(long id, long contractId, String amount, String paidOn, String description) {
+        return CsvLayout.row(RecordType.PAYMENT).set(Column.ID, id).set(Column.CONTRACT_ID, contractId)
+                .set(Column.AMOUNT, amount).set(Column.PAID_ON, paidOn).set(Column.DESCRIPTION, description);
     }
 
     private static Row price(long id, long serviceId, String unitPrice) {
@@ -180,8 +198,8 @@ class CsvDataReaderTest {
                 + "PERSON,1,,Anna\r\n";
 
         assertThat(errorsOf(content)).containsExactly(
-                "Wiersz 3: nieznany rodzaj rekordu „KLIENT” (dozwolone: AGENCY, PERSON, SERVICE, PRICE, CONTRACT, "
-                        + "COMPANION, ITEM).",
+                "Wiersz 3: nieznany rodzaj rekordu „KLIENT” (dozwolone: AGENCY, PERSON, PROVIDER, SERVICE, PRICE, "
+                        + "CONTRACT, COMPANION, ITEM, PAYMENT).",
                 "Wiersz 4: liczba kolumn 4 zamiast " + CsvLayout.HEADER.length + ".");
     }
 
@@ -325,5 +343,116 @@ class CsvDataReaderTest {
 
         assertThat(errors).hasSize(CsvDataReader.MAX_ERRORS + 1);
         assertThat(errors.get(errors.size() - 1)).isEqualTo("Pokazano pierwsze 50 błędów.");
+    }
+
+    // --- Format m2: wykonawcy, kategorie, portfel, wpłaty ---
+
+    @Test
+    void providersCategoriesWalletAndPaymentsAreReadAndLinked() {
+        List<Row> rows = new ArrayList<>(validRows());
+        rows.add(1, provider(1, "SPA Relax", "SPA"));
+        rows.set(5, categorized(1, "Fitness", "FITNESS", 1L));
+        rows.set(rows.indexOf(rows.stream().filter(r -> r.values().get(0).equals("CONTRACT")).findFirst().get()),
+                cruise(1, "M1/001", 1).set(Column.PASSENGER_WALLET, "1000.00"));
+        rows.add(payment(1, 1, "500.00", "2027-05-01", "Zaliczka"));
+
+        ImportedData data = CsvDataReader.read(csv(rows));
+
+        assertThat(data.summary()).isEqualTo(new ImportSummary(1, 3, 3, 2, 1, 1, 2, 1, 1));
+        assertThat(data.providers()).hasSize(1);
+        assertThat(data.services().get(0).getCategory()).isEqualTo(ServiceCategory.FITNESS);
+        assertThat(data.services().get(0).getProvider()).isSameAs(data.providers().get(0));
+        TravelContract contract = data.contracts().get(0);
+        assertThat(contract.getPassengerWallet()).isEqualTo(new BigDecimal("1000.00"));
+        assertThat(contract.totalPaid()).isEqualTo(new BigDecimal("500.00"));
+        assertThat(contract.getPayments()).extracting(Payment::getDescription).containsExactly("Zaliczka");
+    }
+
+    @Test
+    void fileInTheFormatOfM1IsStillAccepted() {
+        String full = csv(validRows());
+        String legacy = full.lines()
+                .map(line -> String.join(",", Arrays.copyOf(line.split(",", -1), CsvLayout.LEGACY_HEADER.length)))
+                .collect(Collectors.joining("\r\n", "", "\r\n"));
+
+        assertThat(legacy).startsWith(String.join(",", CsvLayout.LEGACY_HEADER));
+        ImportedData data = CsvDataReader.read(legacy);
+
+        assertThat(data.summary()).isEqualTo(new ImportSummary(1, 3, 3, 2, 1, 1, 2));
+        assertThat(data.providers()).isEmpty();
+        assertThat(data.services()).allMatch(service -> service.getCategory() == null);
+        assertThat(data.contracts().get(0).getPassengerWallet()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void categoryAndProviderMustBeGivenTogetherAndMatchInType() {
+        List<String> errors = errorsOf(csv(
+                provider(1, "SPA Relax", "SPA"),
+                categorized(1, "Fitness", "FITNESS", null),
+                categorized(2, "Masaż", null, 1L),
+                categorized(3, "Lot", "FLIGHT", 1L),
+                categorized(4, "Nurkowanie", "NURKOWANIE", 1L),
+                categorized(5, "Siłownia", "FITNESS", 9L)));
+
+        assertThat(errors).hasSize(5);
+        assertThat(errors).allMatch(error -> error.contains("(SERVICE)"));
+        assertThat(errors.get(3)).contains("category");
+        assertThat(errors.get(4)).contains("provider_id");
+    }
+
+    @Test
+    void providerWithUnknownTypeOrDuplicatedNameIsRejected() {
+        List<String> errors = errorsOf(csv(
+                provider(1, "SPA Relax", "SPA"),
+                provider(2, "spa relax", "SPA"),
+                provider(3, "Dziwny", "KOSMOS")));
+
+        assertThat(errors).hasSize(2);
+        assertThat(errors.get(0)).startsWith("Wiersz 3 (PROVIDER):").contains("więcej niż raz");
+        assertThat(errors.get(1)).startsWith("Wiersz 4 (PROVIDER):").contains("provider_type");
+    }
+
+    @Test
+    void walletOutsideCruiseAndEmptyDynamicPackageAreReportedAtTheContractLine() {
+        List<String> errors = errorsOf(csv(
+                agency(1, "Biuro"),
+                person(1, "Anna", "Kowalska"),
+                contract(1, "M2/001", 1, 1, "ALL_INCLUSIVE", "2027-07-10", "2027-07-17", "4000.00")
+                        .set(Column.PASSENGER_WALLET, "500.00"),
+                contract(2, "M2/002", 1, 1, "DYNAMIC_PACKAGE", "2027-08-10", "2027-08-17", "1000.00")));
+
+        assertThat(errors).hasSize(2);
+        assertThat(errors.get(0)).startsWith("Wiersz 4 (CONTRACT):").contains("Portfel pasażera");
+        assertThat(errors.get(1)).startsWith("Wiersz 5 (CONTRACT):").contains("co najmniej jednej usługi");
+    }
+
+    @Test
+    void serviceNotAvailableInTheOfferIsReportedAtTheContractLine() {
+        List<String> errors = errorsOf(csv(
+                agency(1, "Biuro"),
+                person(1, "Anna", "Kowalska"),
+                provider(1, "Auto-Rent", "CAR_RENTAL"),
+                categorized(1, "Samochód", "CAR_RENTAL", 1L),
+                price(1, 1, "300.00"),
+                cruise(1, "M2/001", 1),
+                item(1, 1, 1, "Samochód", "300.00", "1", "EXTRA")));
+
+        assertThat(errors).hasSize(1);
+        assertThat(errors.get(0)).startsWith("Wiersz 7 (CONTRACT):").contains("nie jest dostępna");
+    }
+
+    @Test
+    void paymentsMustReferToAnExistingContractAndHaveValidFields() {
+        List<String> errors = errorsOf(csv(
+                agency(1, "Biuro"),
+                person(1, "Anna", "Kowalska"),
+                cruise(1, "M2/001", 1),
+                payment(1, 9, "100.00", "2027-05-01", null),
+                payment(2, 1, "0.00", "2027-05-01", null),
+                payment(3, 1, "100.00", "1.05.2027", null),
+                payment(4, 1, "", "2027-05-01", null)));
+
+        assertThat(errors).hasSize(4);
+        assertThat(errors).allMatch(error -> error.contains("(PAYMENT)"));
     }
 }

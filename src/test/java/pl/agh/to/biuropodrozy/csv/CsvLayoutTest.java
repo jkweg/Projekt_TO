@@ -20,8 +20,28 @@ class CsvLayoutTest {
 
     @Test
     void recordTypesAreOrderedSoThatReferencedRecordsComeFirst() {
-        assertThat(RecordType.values()).containsExactly(RecordType.AGENCY, RecordType.PERSON, RecordType.SERVICE,
-                RecordType.PRICE, RecordType.CONTRACT, RecordType.COMPANION, RecordType.ITEM);
+        assertThat(RecordType.values()).containsExactly(RecordType.AGENCY, RecordType.PERSON, RecordType.PROVIDER,
+                RecordType.SERVICE, RecordType.PRICE, RecordType.CONTRACT, RecordType.COMPANION, RecordType.ITEM,
+                RecordType.PAYMENT);
+    }
+
+    @Test
+    void headerOfM1IsAPrefixOfTheCurrentHeader() {
+        assertThat(CsvLayout.LEGACY_HEADER).hasSize(Column.CHARGE.ordinal() + 1);
+        assertThat(Arrays.copyOf(CsvLayout.HEADER, CsvLayout.LEGACY_HEADER.length))
+                .containsExactly(CsvLayout.LEGACY_HEADER);
+        assertThat(CsvLayout.HEADER).hasSize(28);
+    }
+
+    @Test
+    void columnsAddedInM2AreOptionalForOlderRecordTypesAndRequiredForNewOnes() {
+        assertThat(RecordType.SERVICE.optionalColumns()).containsExactly(Column.CATEGORY, Column.PROVIDER_ID);
+        assertThat(RecordType.CONTRACT.optionalColumns()).containsExactly(Column.PASSENGER_WALLET);
+        assertThat(RecordType.PROVIDER.columns()).containsExactly(Column.ID, Column.NAME, Column.PROVIDER_TYPE);
+        assertThat(RecordType.PAYMENT.columns())
+                .containsExactly(Column.ID, Column.CONTRACT_ID, Column.AMOUNT, Column.PAID_ON);
+        assertThat(RecordType.PAYMENT.optionalColumns()).containsExactly(Column.DESCRIPTION);
+        assertThat(RecordType.PRICE.optionalColumns()).isEmpty();
     }
 
     @Test

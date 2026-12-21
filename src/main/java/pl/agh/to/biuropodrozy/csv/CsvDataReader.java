@@ -21,6 +21,7 @@ import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 import pl.agh.to.biuropodrozy.agency.TravelAgency;
 import pl.agh.to.biuropodrozy.catalog.PriceListEntry;
+import pl.agh.to.biuropodrozy.catalog.ServiceCategory;
 import pl.agh.to.biuropodrozy.catalog.TravelService;
 import pl.agh.to.biuropodrozy.contract.HolidayType;
 import pl.agh.to.biuropodrozy.contract.ItemCharge;
@@ -29,6 +30,8 @@ import pl.agh.to.biuropodrozy.contract.TravelPeriod;
 import pl.agh.to.biuropodrozy.csv.CsvLayout.Column;
 import pl.agh.to.biuropodrozy.csv.CsvLayout.RecordType;
 import pl.agh.to.biuropodrozy.person.Person;
+import pl.agh.to.biuropodrozy.provider.ProviderType;
+import pl.agh.to.biuropodrozy.provider.ServiceProvider;
 
 /**
  * Odczytuje i sprawdza plik CSV w formacie {@link CsvLayout}, nie dotykając bazy.
@@ -37,6 +40,11 @@ import pl.agh.to.biuropodrozy.person.Person;
  * wyliczeniowe, powtórzone identyfikatory, numery umów i nazwy usług, istnienie wskazanych
  * rekordów oraz reguły modelu (np. klient nie może być osobą towarzyszącą). Rekordy są
  * przetwarzane według rodzaju, więc ich kolejność w pliku nie ma znaczenia.
+ *
+ * <p>Plik w formacie m2 ma nagłówek {@link CsvLayout#HEADER}; przyjmowany jest także nagłówek z m1
+ * ({@link CsvLayout#LEGACY_HEADER}), a brakujące kolumny są traktowane jak puste. Po wczytaniu
+ * wszystkich rekordów każda umowa jest sprawdzana względem oferty jej formy wypoczynku
+ * ({@link TravelContract#checkOffer()}), tak samo jak przy zawieraniu umowy w aplikacji.
  *
  * <p>Wynikiem jest komplet nowych obiektów z odtworzonymi powiązaniami albo
  * {@link CsvImportException} z listą wszystkich znalezionych błędów.
@@ -58,8 +66,9 @@ public final class CsvDataReader {
     /** Wiersz pliku z numerem linii, w której się zaczyna (nagłówek to linia 1). */
     private record Line(int number, RecordType type, CSVRecord record) {
 
+        /** Wartość kolumny; kolumna nieobecna w pliku (format m1) ma wartość pustą. */
         String get(Column column) {
-            return record.get(column.header());
+            return record.isMapped(column.header()) ? record.get(column.header()) : "";
         }
     }
 
@@ -68,10 +77,15 @@ public final class CsvDataReader {
 
     private final Map<Long, TravelAgency> agencies = new LinkedHashMap<>();
     private final Map<Long, Person> people = new LinkedHashMap<>();
+    private int headerSize = CsvLayout.HEADER.length;
+    private final Map<Long, ServiceProvider> providers = new LinkedHashMap<>();
     private final Map<Long, TravelService> services = new LinkedHashMap<>();
     private final Map<Long, PriceListEntry> prices = new LinkedHashMap<>();
     private final Map<Long, TravelContract> contracts = new LinkedHashMap<>();
+    private final Map<Long, Integer> contractLines = new LinkedHashMap<>();
     private final Set<Long> itemIds = new HashSet<>();
+    private final Set<Long> paymentIds = new HashSet<>();
+    private final Set<String> providerNames = new HashSet<>();
     private final Set<Long> pricedServiceIds = new HashSet<>();
     private final Set<String> serviceNames = new HashSet<>();
     private final Set<String> contractNumbers = new HashSet<>();
@@ -94,11 +108,16 @@ public final class CsvDataReader {
 
         forEach(lines, RecordType.AGENCY, this::readAgency);
         forEach(lines, RecordType.PERSON, this::readPerson);
+        forEach(lines, RecordType.PROVIDER, this::readProvider);
         forEach(lines, RecordType.SERVICE, this::readService);
         forEach(lines, RecordType.PRICE, this::readPrice);
         forEach(lines, RecordType.CONTRACT, this::readContract);
         forEach(lines, RecordType.COMPANION, this::readCompanion);
         forEach(lines, RecordType.ITEM, this::readItem);
+        forEach(lines, RecordType.PAYMENT, this::readPayment);
+        if (errors.isEmpty()) {
+            checkOffers();
+        }
 
         if (!errors.isEmpty()) {
             if (errorsTruncated) {
@@ -107,7 +126,8 @@ public final class CsvDataReader {
             throw new CsvImportException(errors);
         }
         return new ImportedData(List.copyOf(agencies.values()), List.copyOf(people.values()),
-                List.copyOf(services.values()), List.copyOf(prices.values()), List.copyOf(contracts.values()));
+                List.copyOf(providers.values()), List.copyOf(services.values()), List.copyOf(prices.values()),
+                List.copyOf(contracts.values()));
     }
 
     // --- Budowa pliku: nagłówek, kolumny, rodzaje rekordów ---
@@ -122,10 +142,12 @@ public final class CsvDataReader {
         }
         Map<RecordType, List<Line>> lines = new EnumMap<>(RecordType.class);
         try (CSVParser parser = CSVParser.parse(text, READ_FORMAT)) {
-            if (!parser.getHeaderNames().equals(List.of(CsvLayout.HEADER))) {
+            List<String> header = parser.getHeaderNames();
+            if (!header.equals(List.of(CsvLayout.HEADER)) && !header.equals(List.of(CsvLayout.LEGACY_HEADER))) {
                 throw new CsvImportException(List.of("Nagłówek pliku nie zgadza się z formatem. Oczekiwano: "
                         + String.join(",", CsvLayout.HEADER) + "."));
             }
+            headerSize = header.size();
             long previousEnd = parser.getCurrentLineNumber();
             for (CSVRecord record : parser) {
                 int lineNumber = (int) previousEnd + 1;
@@ -151,7 +173,7 @@ public final class CsvDataReader {
 
     private void classify(CSVRecord record, int lineNumber, Map<RecordType, List<Line>> lines) {
         if (!record.isConsistent()) {
-            error(lineNumber, null, "liczba kolumn " + record.size() + " zamiast " + CsvLayout.HEADER.length + ".");
+            error(lineNumber, null, "liczba kolumn " + record.size() + " zamiast " + headerSize + ".");
             return;
         }
         String typeName = record.get(Column.RECORD_TYPE.header()).strip();
@@ -188,12 +210,32 @@ public final class CsvDataReader {
         people.put(id, new Person(text(line, Column.FIRST_NAME), text(line, Column.LAST_NAME)));
     }
 
+    private void readProvider(Line line) {
+        Long id = newId(line, providers.keySet());
+        ServiceProvider provider = new ServiceProvider(text(line, Column.NAME),
+                enumValue(line, Column.PROVIDER_TYPE, ProviderType.class));
+        if (!providerNames.add(provider.getName().toLowerCase(Locale.ROOT))) {
+            throw new IllegalArgumentException("wykonawca o nazwie „" + provider.getName()
+                    + "” występuje w pliku więcej niż raz.");
+        }
+        providers.put(id, provider);
+    }
+
     private void readService(Line line) {
         Long id = newId(line, services.keySet());
         TravelService service = new TravelService(text(line, Column.NAME));
         if (!serviceNames.add(service.getName().toLowerCase(Locale.ROOT))) {
             throw new IllegalArgumentException("usługa o nazwie „" + service.getName()
                     + "” występuje w pliku więcej niż raz.");
+        }
+        // Kategoria i wykonawca (m2) są opcjonalne i występują razem; reguły sprawdza TravelService.
+        if (!isBlank(line, Column.CATEGORY) || !isBlank(line, Column.PROVIDER_ID)) {
+            ServiceCategory category = isBlank(line, Column.CATEGORY)
+                    ? null : enumValue(line, Column.CATEGORY, ServiceCategory.class);
+            ServiceProvider provider = isBlank(line, Column.PROVIDER_ID)
+                    ? null : reference(providers, id(line, Column.PROVIDER_ID), Column.PROVIDER_ID,
+                    RecordType.PROVIDER);
+            service.classify(category, provider);
         }
         services.put(id, service);
     }
@@ -221,11 +263,15 @@ public final class CsvDataReader {
                 new TravelPeriod(date(line, Column.START_DATE), date(line, Column.END_DATE)),
                 text(line, Column.PLACE),
                 amount(line, Column.BASE_PRICE));
+        if (!isBlank(line, Column.PASSENGER_WALLET)) {
+            contract.changePassengerWallet(amount(line, Column.PASSENGER_WALLET));
+        }
         if (!contractNumbers.add(contract.getNumber().toLowerCase(Locale.ROOT))) {
             throw new IllegalArgumentException("numer umowy „" + contract.getNumber()
                     + "” występuje w pliku więcej niż raz.");
         }
         contracts.put(id, contract);
+        contractLines.put(id, line.number());
     }
 
     private void readCompanion(Line line) {
@@ -249,7 +295,35 @@ public final class CsvDataReader {
         itemIds.add(id);
     }
 
+    private void readPayment(Line line) {
+        Long id = newId(line, paymentIds);
+        TravelContract contract = reference(contracts, id(line, Column.CONTRACT_ID), Column.CONTRACT_ID,
+                RecordType.CONTRACT);
+        contract.recordPayment(amount(line, Column.AMOUNT), date(line, Column.PAID_ON),
+                line.get(Column.DESCRIPTION));
+        paymentIds.add(id);
+    }
+
+    /**
+     * Sprawdza wczytane umowy względem oferty (usługi dostępne w formie wypoczynku, limity w cenie,
+     * portfel tylko na wycieczkowcu, dynamiczny pakiet z usługą). Błąd jest zgłaszany przy wierszu umowy.
+     * Sprawdzenie pomijamy, gdy plik ma wcześniejsze błędy, bo brakujące pozycje dałyby błędy pozorne.
+     */
+    private void checkOffers() {
+        contracts.forEach((id, contract) -> {
+            try {
+                contract.checkOffer();
+            } catch (IllegalArgumentException e) {
+                error(contractLines.get(id), RecordType.CONTRACT, e.getMessage());
+            }
+        });
+    }
+
     // --- Pola ---
+
+    private static boolean isBlank(Line line, Column column) {
+        return line.get(column).isBlank();
+    }
 
     private static String text(Line line, Column column) {
         String value = line.get(column);

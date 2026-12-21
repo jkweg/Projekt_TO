@@ -15,6 +15,7 @@ import pl.agh.to.biuropodrozy.catalog.PriceListEntryRepository;
 import pl.agh.to.biuropodrozy.catalog.TravelService;
 import pl.agh.to.biuropodrozy.catalog.TravelServiceRepository;
 import pl.agh.to.biuropodrozy.contract.ContractItem;
+import pl.agh.to.biuropodrozy.contract.Payment;
 import pl.agh.to.biuropodrozy.contract.TravelContract;
 import pl.agh.to.biuropodrozy.contract.TravelContractRepository;
 import pl.agh.to.biuropodrozy.csv.CsvLayout.Column;
@@ -22,11 +23,14 @@ import pl.agh.to.biuropodrozy.csv.CsvLayout.RecordType;
 import pl.agh.to.biuropodrozy.csv.CsvLayout.Row;
 import pl.agh.to.biuropodrozy.person.Person;
 import pl.agh.to.biuropodrozy.person.PersonRepository;
+import pl.agh.to.biuropodrozy.provider.ServiceProvider;
+import pl.agh.to.biuropodrozy.provider.ServiceProviderRepository;
 
 /**
  * Eksport wszystkich danych biura do jednego pliku CSV w formacie {@link CsvLayout}.
  *
- * <p>Plik zawiera także rekordy niewykorzystane w umowach (np. osoby bez umowy, usługi bez ceny),
+ * <p>Plik zawiera także wykonawców, kategorie usług, portfel pasażera i wpłaty (m2) oraz
+ * rekordy niewykorzystane w umowach (np. osoby bez umowy, usługi bez ceny),
  * bieżący cennik oraz ceny uzgodnione w pozycjach umów, dzięki czemu import odtworzy pełny stan.
  * Odczyt całości odbywa się w jednej transakcji, więc plik jest spójnym obrazem bazy.
  */
@@ -38,15 +42,17 @@ public class CsvExportService {
 
     private final TravelAgencyRepository agencies;
     private final PersonRepository people;
+    private final ServiceProviderRepository providers;
     private final TravelServiceRepository services;
     private final PriceListEntryRepository priceList;
     private final TravelContractRepository contracts;
 
     public CsvExportService(TravelAgencyRepository agencies, PersonRepository people,
-                            TravelServiceRepository services, PriceListEntryRepository priceList,
-                            TravelContractRepository contracts) {
+                            ServiceProviderRepository providers, TravelServiceRepository services,
+                            PriceListEntryRepository priceList, TravelContractRepository contracts) {
         this.agencies = agencies;
         this.people = people;
+        this.providers = providers;
         this.services = services;
         this.priceList = priceList;
         this.contracts = contracts;
@@ -78,10 +84,18 @@ public class CsvExportService {
                         .set(Column.FIRST_NAME, person.getFirstName())
                         .set(Column.LAST_NAME, person.getLastName()));
             }
+            for (ServiceProvider provider : providers.findAll(BY_ID)) {
+                print(printer, CsvLayout.row(RecordType.PROVIDER)
+                        .set(Column.ID, provider.getId())
+                        .set(Column.NAME, provider.getName())
+                        .set(Column.PROVIDER_TYPE, provider.getType()));
+            }
             for (TravelService service : services.findAll(BY_ID)) {
                 print(printer, CsvLayout.row(RecordType.SERVICE)
                         .set(Column.ID, service.getId())
-                        .set(Column.NAME, service.getName()));
+                        .set(Column.NAME, service.getName())
+                        .set(Column.CATEGORY, service.getCategory())
+                        .set(Column.PROVIDER_ID, service.getProvider() == null ? null : service.getProvider().getId()));
             }
             for (PriceListEntry entry : priceList.findAll(BY_ID)) {
                 print(printer, CsvLayout.row(RecordType.PRICE)
@@ -108,7 +122,8 @@ public class CsvExportService {
                 .set(Column.START_DATE, contract.getPeriod().startDate())
                 .set(Column.END_DATE, contract.getPeriod().endDate())
                 .set(Column.PLACE, contract.getPlace())
-                .set(Column.BASE_PRICE, contract.getBasePrice()));
+                .set(Column.BASE_PRICE, contract.getBasePrice())
+                .set(Column.PASSENGER_WALLET, contract.getPassengerWallet()));
         for (Person companion : contract.getCompanions()) {
             print(printer, CsvLayout.row(RecordType.COMPANION)
                     .set(Column.CONTRACT_ID, contract.getId())
@@ -123,6 +138,14 @@ public class CsvExportService {
                     .set(Column.AGREED_UNIT_PRICE, item.getAgreedUnitPrice())
                     .set(Column.QUANTITY, item.getQuantity())
                     .set(Column.CHARGE, item.getCharge()));
+        }
+        for (Payment payment : contract.getPayments()) {
+            print(printer, CsvLayout.row(RecordType.PAYMENT)
+                    .set(Column.ID, payment.getId())
+                    .set(Column.CONTRACT_ID, contract.getId())
+                    .set(Column.AMOUNT, payment.getAmount())
+                    .set(Column.PAID_ON, payment.getPaidOn())
+                    .set(Column.DESCRIPTION, payment.getDescription()));
         }
     }
 
