@@ -29,7 +29,7 @@
                     <select th:field="*{holidayType}" th:errorclass="invalid">
                         <option value="" data-place-label="">— wybierz rodzaj —</option>
                         <option th:each="type : ${holidayTypes}" th:value="${type}" th:text="${type.displayName()}"
-                                th:attr="data-place-label=${type.placeLabel()}">All Inclusive</option>
+                                th:attr="data-place-label=${type.placeLabel()},data-wallet=${type.hasPassengerWallet()}">All Inclusive</option>
                     </select>
                 </div>
                 <div>
@@ -56,6 +56,12 @@
                 <div>
                     <label for="basePrice">Cena bazowa (zł)</label>
                     <input type="number" th:field="*{basePrice}" min="0" step="0.01" th:errorclass="invalid">
+                </div>
+                <div id="walletField" th:hidden="*{holidayType == null or !holidayType.hasPassengerWallet()}">
+                    <label for="passengerWallet">Portfel pasażera (zł)</label>
+                    <input type="number" th:field="*{passengerWallet}" min="0" step="0.01" th:errorclass="invalid">
+                    <small class="muted">Tylko wycieczkowiec: z portfela pokrywane są usługi dodatkowo płatne,
+                        a kwotę ponad portfel klient dopłaca.</small>
                 </div>
             </div>
         </section>
@@ -141,7 +147,19 @@
             const option = type.options[type.selectedIndex];
             label.textContent = option.dataset.placeLabel || 'Miejsce wypoczynku / port rozpoczęcia rejsu';
             showRules();
+            showWallet();
         });
+
+        // Portfel pasażera ma tylko wycieczkowiec; w innych formach pole jest ukryte i nie jest wysyłane.
+        function showWallet() {
+            const field = document.getElementById('walletField');
+            const input = document.getElementById('passengerWallet');
+            const option = type.options[type.selectedIndex];
+            const visible = option.dataset.wallet === 'true';
+            field.hidden = !visible;
+            input.disabled = !visible;
+        }
+        showWallet();
 
         // Reguła oferty każdej usługi zależy od rodzaju wypoczynku (tabela opcji wypoczynku).
         function showRules() {

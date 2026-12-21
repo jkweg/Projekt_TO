@@ -38,6 +38,9 @@ public class ContractController {
 
     private static final String FORM_VIEW = "contracts/form";
 
+    /** Przykładowa wysokość portfela pasażera podpowiadana w nowej umowie (z zadania m2). */
+    private static final BigDecimal SUGGESTED_PASSENGER_WALLET = new BigDecimal("1000");
+
     private final ContractService contracts;
     private final TravelAgencyService agencies;
     private final PersonService people;
@@ -68,6 +71,7 @@ public class ContractController {
     @GetMapping("/new")
     public String newContract(Model model) {
         ContractForm form = new ContractForm();
+        form.setPassengerWallet(SUGGESTED_PASSENGER_WALLET);
         form.setItems(serviceRows(null));
         return showForm(model, form, null);
     }

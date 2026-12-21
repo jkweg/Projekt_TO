@@ -62,6 +62,7 @@ public class ContractService {
         if (contracts.existsByNumberIgnoreCase(contract.getNumber())) {
             throw duplicateNumber(contract.getNumber());
         }
+        contract.changePassengerWallet(draft.passengerWallet());
         contract.replaceCompanions(loadPeople(draft.companionIds()));
         requireDistinctLines(draft.items());
         for (ItemLine line : draft.items()) {
@@ -93,6 +94,7 @@ public class ContractService {
         contract.reschedule(new TravelPeriod(draft.startDate(), draft.endDate()));
         contract.changePlace(draft.place());
         contract.changeBasePrice(draft.basePrice());
+        contract.changePassengerWallet(draft.passengerWallet());
         synchronizeItems(contract, draft.items());
         // Błąd cofa transakcję, więc niezgodna z ofertą umowa nie trafia do bazy.
         contract.checkOffer();

@@ -130,4 +130,41 @@ class ContractOfferControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("wymaga zamówienia co najmniej jednej usługi")));
     }
+
+    @Test
+    void walletFieldIsShownAndSuggestedInNewContractForm() throws Exception {
+        mvc.perform(get("/contracts/new"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Portfel pasażera (zł)")))
+                .andExpect(content().string(containsString("value=\"1000\"")));
+    }
+
+    @Test
+    void cruiseWalletReducesAmountDueAndIsShownInDetails() throws Exception {
+        mvc.perform(form("CRUISE", "", "30").param("passengerWallet", "1000"))
+                .andExpect(status().is3xxRedirection());
+
+        Long id = contracts.findAll().get(0).getId();
+        assertThat(contracts.get(id).totalAmount()).isEqualTo(new BigDecimal("2900.00"));
+        mvc.perform(get("/contracts/{id}", id))
+                .andExpect(content().string(containsString("Portfel pasażera")))
+                .andExpect(content().string(containsString("Pokryte z portfela pasażera")));
+    }
+
+    @Test
+    void walletOnAllInclusiveIsIgnoredByTheFormBecauseFieldIsHidden() throws Exception {
+        mvc.perform(form("ALL_INCLUSIVE", "1", "").param("passengerWallet", "1000"))
+                .andExpect(status().is3xxRedirection());
+
+        assertThat(contracts.findAll().get(0).getPassengerWallet()).isEqualTo(new BigDecimal("0.00"));
+    }
+
+    @Test
+    void walletThatIsNotANumberShowsReadableMessage() throws Exception {
+        mvc.perform(form("CRUISE", "", "2").param("passengerWallet", "dużo"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Podaj kwotę liczbą")));
+
+        assertThat(contracts.findAll()).isEmpty();
+    }
 }

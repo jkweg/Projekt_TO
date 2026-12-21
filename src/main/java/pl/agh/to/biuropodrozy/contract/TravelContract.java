@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import org.hibernate.annotations.ColumnDefault;
 import pl.agh.to.biuropodrozy.agency.TravelAgency;
 import pl.agh.to.biuropodrozy.catalog.PriceListEntry;
 import pl.agh.to.biuropodrozy.catalog.ServiceCategory;
@@ -45,6 +46,10 @@ import pl.agh.to.biuropodrozy.person.Person;
  * Należność nie jest zapisywana w bazie: zawsze wynika z ceny bazowej i pozycji,
  * więc nie może się z nimi rozjechać.
  *
+ * <p>Umowa wycieczkowca ma portfel pasażera: kwotę, z której pokrywane są usługi dodatkowo płatne.
+ * Wartość ponad portfel klient dopłaca, więc należność = cena bazowa + dopłata ponad portfel
+ * ({@link #surcharge()}). Portfel także nie jest zapisywany jako suma: zapisana jest tylko jego wysokość.
+ *
  * <p>Usługi z kategorią podlegają regułom oferty formy wypoczynku (tabela opcji z m2, {@link OfferRule}).
  * Pojedynczą pozycję sprawdza {@link #addItem}, a całą umowę (limity w cenie, wymagane usługi
  * dynamicznego pakietu) {@link #checkOffer()}, który wywołują serwis i import CSV po złożeniu umowy.
@@ -54,7 +59,8 @@ import pl.agh.to.biuropodrozy.person.Person;
         uniqueConstraints = @UniqueConstraint(name = "uk_travel_contract_number", columnNames = "contract_number"),
         check = {
                 @CheckConstraint(name = "ck_travel_contract_dates", constraint = "end_date >= start_date"),
-                @CheckConstraint(name = "ck_travel_contract_base_price", constraint = "base_price >= 0")
+                @CheckConstraint(name = "ck_travel_contract_base_price", constraint = "base_price >= 0"),
+                @CheckConstraint(name = "ck_travel_contract_wallet", constraint = "passenger_wallet >= 0")
         })
 public class TravelContract {
 
@@ -91,6 +97,14 @@ public class TravelContract {
 
     @Column(name = "base_price", nullable = false, precision = MoneyRules.PRECISION, scale = MoneyRules.SCALE)
     private BigDecimal basePrice;
+
+    /**
+     * Portfel pasażera: kwota dostępna na usługi dodatkowo płatne (tylko wycieczkowiec, np. 1000 zł).
+     * Domyślnie 0, więc umowy z m1 i umowy innych form wypoczynku nie mają portfela.
+     */
+    @Column(name = "passenger_wallet", nullable = false, precision = MoneyRules.PRECISION, scale = MoneyRules.SCALE)
+    @ColumnDefault("0")
+    private BigDecimal passengerWallet = BigDecimal.ZERO.setScale(MoneyRules.SCALE);
 
     /**
      * Tabela łącząca contract_companion; para (umowa, osoba) jest unikalna.
@@ -179,6 +193,16 @@ public class TravelContract {
 
     public void changeBasePrice(BigDecimal newBasePrice) {
         this.basePrice = MoneyRules.requireNonNegativeAmount(newBasePrice, "Cena bazowa");
+    }
+
+    /**
+     * Ustala wysokość portfela pasażera. Brak wartości oznacza 0. Czy portfel w ogóle może być
+     * na umowie danej formy wypoczynku, sprawdza {@link #checkOffer()}.
+     */
+    public void changePassengerWallet(BigDecimal newWallet) {
+        this.passengerWallet = newWallet == null
+                ? BigDecimal.ZERO.setScale(MoneyRules.SCALE)
+                : MoneyRules.requireNonNegativeAmount(newWallet, "Portfel pasażera");
     }
 
     // --- Uczestnicy ---
@@ -276,6 +300,10 @@ public class TravelContract {
      * nie podlegają regułom. Metoda nic nie zmienia; przy naruszeniu zgłasza wyjątek z opisem.
      */
     public void checkOffer() {
+        if (passengerWallet.signum() > 0 && !holidayType.hasPassengerWallet()) {
+            throw new IllegalArgumentException("Portfel pasażera jest dostępny tylko w formie wypoczynku „"
+                    + HolidayType.CRUISE.displayName() + "”, a umowa ma formę „" + holidayType.displayName() + "”.");
+        }
         if (holidayType.requiresOrderedService() && items.isEmpty()) {
             throw new IllegalArgumentException(holidayType.displayName()
                     + " wymaga zamówienia co najmniej jednej usługi.");
@@ -358,9 +386,27 @@ public class TravelContract {
                 .reduce(BigDecimal.ZERO.setScale(MoneyRules.SCALE), BigDecimal::add);
     }
 
-    /** Należność za umowę: cena bazowa + dodatkowo płatne pozycje. */
+    /** Część dodatkowo płatnych pozycji, którą pokrywa portfel pasażera (nie więcej niż portfel). */
+    public BigDecimal walletUsed() {
+        return passengerWallet.min(extrasAmount());
+    }
+
+    /** Kwota portfela, która nie została wykorzystana. */
+    public BigDecimal walletRemaining() {
+        return passengerWallet.subtract(walletUsed());
+    }
+
+    /** Dopłata klienta: dodatkowo płatne pozycje ponad portfel pasażera. */
+    public BigDecimal surcharge() {
+        return extrasAmount().subtract(walletUsed());
+    }
+
+    /**
+     * Należność za umowę: cena bazowa + dopłata. Bez portfela (0 zł) jest to cena bazowa
+     * plus wszystkie dodatkowo płatne pozycje, jak w m1.
+     */
     public BigDecimal totalAmount() {
-        return basePrice.add(extrasAmount());
+        return basePrice.add(surcharge());
     }
 
     // --- Odczyt ---
@@ -395,6 +441,10 @@ public class TravelContract {
 
     public BigDecimal getBasePrice() {
         return basePrice;
+    }
+
+    public BigDecimal getPassengerWallet() {
+        return passengerWallet;
     }
 
     public List<Person> getCompanions() {

@@ -37,6 +37,14 @@
             <dd th:text="${contract.place}">Gdynia</dd>
             <dt>Cena bazowa</dt>
             <dd th:text="${@fmt.money(contract.basePrice)}">2 400,00 zł</dd>
+            <th:block th:if="${contract.holidayType.hasPassengerWallet()}">
+                <dt>Portfel pasażera</dt>
+                <dd>
+                    <span th:text="${@fmt.money(contract.passengerWallet)}">1 000,00 zł</span>
+                    <span class="muted"
+                          th:text="'(wykorzystano ' + ${@fmt.money(contract.walletUsed())} + ', zostało ' + ${@fmt.money(contract.walletRemaining())} + ')'">(wykorzystano ...)</span>
+                </dd>
+            </th:block>
         </dl>
     </section>
 
@@ -77,6 +85,10 @@
             <tr>
                 <td colspan="4">Usługi dodatkowo płatne</td>
                 <td class="amount" th:text="${@fmt.money(contract.extrasAmount())}">100,00 zł</td>
+            </tr>
+            <tr th:if="${contract.holidayType.hasPassengerWallet()}">
+                <td colspan="4">Pokryte z portfela pasażera</td>
+                <td class="amount" th:text="'−' + ${@fmt.money(contract.walletUsed())}">−100,00 zł</td>
             </tr>
             <tr class="total">
                 <td colspan="4">Należność razem</td>

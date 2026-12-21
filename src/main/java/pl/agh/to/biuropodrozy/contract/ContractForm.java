@@ -30,6 +30,7 @@ public class ContractForm {
     private LocalDate endDate;
     private String place;
     private BigDecimal basePrice;
+    private BigDecimal passengerWallet;
     private List<Long> companionIds = new ArrayList<>();
     private List<@Valid ItemRow> items = new ArrayList<>();
 
@@ -44,6 +45,7 @@ public class ContractForm {
         form.endDate = contract.getPeriod().endDate();
         form.place = contract.getPlace();
         form.basePrice = contract.getBasePrice();
+        form.passengerWallet = contract.getPassengerWallet();
         form.companionIds = new ArrayList<>(contract.getCompanions().stream().map(Person::getId).toList());
         return form;
     }
@@ -58,8 +60,10 @@ public class ContractForm {
                 lines.add(new ItemLine(row.serviceId, row.extraQuantity, ItemCharge.EXTRA));
             }
         }
+        // Portfel pasażera ma tylko wycieczkowiec; dla innych form pole jest w formularzu ukryte.
+        BigDecimal wallet = holidayType != null && holidayType.hasPassengerWallet() ? passengerWallet : null;
         return new ContractDraft(number, agencyId, clientId, holidayType, startDate, endDate, place, basePrice,
-                companionIds, lines);
+                wallet, companionIds, lines);
     }
 
     private static boolean isPositive(Integer quantity) {
@@ -197,6 +201,14 @@ public class ContractForm {
 
     public void setBasePrice(BigDecimal basePrice) {
         this.basePrice = basePrice;
+    }
+
+    public BigDecimal getPassengerWallet() {
+        return passengerWallet;
+    }
+
+    public void setPassengerWallet(BigDecimal passengerWallet) {
+        this.passengerWallet = passengerWallet;
     }
 
     public List<Long> getCompanionIds() {
