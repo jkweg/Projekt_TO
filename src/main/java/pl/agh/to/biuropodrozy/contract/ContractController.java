@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -21,6 +22,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import pl.agh.to.biuropodrozy.agency.TravelAgencyService;
 import pl.agh.to.biuropodrozy.catalog.CatalogService;
 import pl.agh.to.biuropodrozy.catalog.PriceListEntry;
+import pl.agh.to.biuropodrozy.catalog.ServiceCategory;
 import pl.agh.to.biuropodrozy.catalog.TravelService;
 import pl.agh.to.biuropodrozy.contract.ContractForm.ItemRow;
 import pl.agh.to.biuropodrozy.person.PersonService;
@@ -124,7 +126,46 @@ public class ContractController {
         model.addAttribute("agencies", agencies.findAll());
         model.addAttribute("people", people.findAll());
         model.addAttribute("holidayTypes", HolidayType.values());
+        model.addAttribute("hints", serviceHints());
         return FORM_VIEW;
+    }
+
+    /**
+     * Podpowiedź przy usłudze w formularzu: kategoria, wykonawca i reguła oferty dla każdej formy
+     * wypoczynku. Formularz pokazuje regułę wybranej formy; zapis i tak sprawdza ją po stronie serwera.
+     */
+    public record ServiceHint(String category, String provider,
+                              String allInclusive, String cruise, String dynamicPackage) {
+
+        private static final String NONE = "–";
+
+        /** Reguła dla formy wypoczynku albo „–”, gdy forma nie jest wybrana lub usługa nie ma kategorii. */
+        public String ruleFor(HolidayType type) {
+            if (type == null) {
+                return NONE;
+            }
+            return switch (type) {
+                case ALL_INCLUSIVE -> allInclusive;
+                case CRUISE -> cruise;
+                case DYNAMIC_PACKAGE -> dynamicPackage;
+            };
+        }
+    }
+
+    private Map<Long, ServiceHint> serviceHints() {
+        return catalog.findAllServices().stream().collect(Collectors.toMap(
+                TravelService::getId, ContractController::hintFor, (a, b) -> a, LinkedHashMap::new));
+    }
+
+    private static ServiceHint hintFor(TravelService service) {
+        ServiceCategory category = service.getCategory();
+        if (category == null) {
+            return new ServiceHint("bez kategorii", "", "–", "–", "–");
+        }
+        return new ServiceHint(category.displayName(), service.getProvider().getName(),
+                HolidayType.ALL_INCLUSIVE.ruleFor(category).description(),
+                HolidayType.CRUISE.ruleFor(category).description(),
+                HolidayType.DYNAMIC_PACKAGE.ruleFor(category).description());
     }
 
     /**
