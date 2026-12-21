@@ -7,7 +7,7 @@
     <div class="page-header">
         <h1 th:text="'Zamówienia dla wykonawcy: ' + ${provider.name}">Zamówienia dla wykonawcy: LOT</h1>
         <div class="actions">
-            <a class="button secondary" th:href="@{/providers}">Wykonawcy</a>
+            <a class="button secondary" th:if="${currentUser.agency}" th:href="@{/providers}">Wykonawcy</a>
         </div>
     </div>
     <p class="muted" th:text="${provider.type.displayName()} + (${provider.external} ? ' – firma zewnętrzna: lista obejmuje zamówienia ze wszystkich form wypoczynku.' : ' – lista obejmuje zamówienia z dynamicznego pakietowania, w którym wszystko realizują firmy zewnętrzne.')">Linie lotnicze</p>

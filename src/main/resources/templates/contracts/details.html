@@ -7,8 +7,8 @@
     <div class="page-header">
         <h1 th:text="'Umowa ' + ${contract.number}">Umowa M1/001</h1>
         <div class="actions">
-            <a class="button" th:href="@{/contracts/{id}/edit(id=${contract.id})}">Edytuj</a>
-            <form method="post" th:action="@{/contracts/{id}/delete(id=${contract.id})}"
+            <a class="button" th:if="${currentUser.agency}" th:href="@{/contracts/{id}/edit(id=${contract.id})}">Edytuj</a>
+            <form method="post" th:if="${currentUser.agency}" th:action="@{/contracts/{id}/delete(id=${contract.id})}"
                   onsubmit="return confirm('Usunąć tę umowę razem z jej pozycjami?');">
                 <button type="submit" class="danger">Usuń umowę</button>
             </form>
@@ -98,7 +98,7 @@
                     <span th:unless="${item.includedInPrice}" th:text="${@fmt.money(item.subtotal())}">100,00 zł</span>
                 </td>
                 <td>
-                    <form method="post" th:unless="${item.includedInPrice}"
+                    <form method="post" th:if="${currentUser.agency and !item.includedInPrice}"
                           th:action="@{/contracts/{id}/items/{itemId}/delete(id=${contract.id},itemId=${item.id})}"
                           onsubmit="return confirm('Wycofać tę usługę dodatkową z umowy?');">
                         <button type="submit" class="secondary small">Wycofaj</button>
@@ -130,7 +130,7 @@
             </tfoot>
         </table>
     </div>
-    <section class="panel" th:unless="${orderable.isEmpty()}">
+    <section class="panel" th:if="${currentUser.agency and !orderable.isEmpty()}">
         <h2 style="margin-top: 0">Zamów usługę dodatkową</h2>
         <p class="muted">Usługa dostaje bieżącą cenę z cennika i zwiększa należność (na wycieczkowcu najpierw
             wykorzystywany jest portfel pasażera). Zamówienie musi być zgodne z ofertą rodzaju wypoczynku.</p>
@@ -149,7 +149,7 @@
             <button type="submit">Zamów</button>
         </form>
     </section>
-    <p class="muted" th:if="${orderable.isEmpty()}">Brak usług z ceną, które można dozamówić w tej formie wypoczynku.</p>
+    <p class="muted" th:if="${currentUser.agency and orderable.isEmpty()}">Brak usług z ceną, które można dozamówić w tej formie wypoczynku.</p>
     <p class="muted">Ceny pozycji pochodzą z cennika z chwili ich dodania do umowy; późniejsza zmiana cennika
         nie zmienia tej umowy.</p>
 </main>

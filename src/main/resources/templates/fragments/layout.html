@@ -9,15 +9,25 @@
 <body>
 
 <header th:fragment="nav(active)" class="topbar">
-    <a class="brand" th:href="@{/contracts}">Biuro podróży</a>
+    <a class="brand" th:href="@{/}">Biuro podróży</a>
     <nav>
-        <a th:href="@{/contracts}" th:classappend="${active == 'contracts'} ? 'active'">Umowy</a>
-        <a th:href="@{/agencies}" th:classappend="${active == 'agencies'} ? 'active'">Biura</a>
-        <a th:href="@{/people}" th:classappend="${active == 'people'} ? 'active'">Osoby</a>
-        <a th:href="@{/services}" th:classappend="${active == 'services'} ? 'active'">Usługi i cennik</a>
-        <a th:href="@{/providers}" th:classappend="${active == 'providers'} ? 'active'">Wykonawcy</a>
-        <a th:href="@{/accounting}" th:classappend="${active == 'accounting'} ? 'active'">Księgowość</a>
-        <a th:href="@{/csv}" th:classappend="${active == 'csv'} ? 'active'">Import / eksport CSV</a>
+        <th:block th:if="${currentUser == null or currentUser.agency}">
+            <a th:href="@{/contracts}" th:classappend="${active == 'contracts'} ? 'active'">Umowy</a>
+            <a th:href="@{/agencies}" th:classappend="${active == 'agencies'} ? 'active'">Biura</a>
+            <a th:href="@{/people}" th:classappend="${active == 'people'} ? 'active'">Osoby</a>
+            <a th:href="@{/services}" th:classappend="${active == 'services'} ? 'active'">Usługi i cennik</a>
+            <a th:href="@{/providers}" th:classappend="${active == 'providers'} ? 'active'">Wykonawcy</a>
+            <a th:href="@{/accounting}" th:classappend="${active == 'accounting'} ? 'active'">Księgowość</a>
+            <a th:href="@{/csv}" th:classappend="${active == 'csv'} ? 'active'">Import / eksport CSV</a>
+        </th:block>
+        <th:block th:if="${currentUser != null and currentUser.accounting}">
+            <a th:href="@{/contracts}" th:classappend="${active == 'contracts'} ? 'active'">Umowy</a>
+            <a th:href="@{/accounting}" th:classappend="${active == 'accounting'} ? 'active'">Księgowość</a>
+        </th:block>
+        <th:block th:if="${currentUser != null and currentUser.provider}">
+            <a th:href="@{/providers/{id}/orders(id=${currentUser.providerId})}"
+               th:classappend="${active == 'providers'} ? 'active'">Moje zamówienia</a>
+        </th:block>
     </nav>
     <form method="post" th:action="@{/session/switch}" class="user-switch" th:if="${userChoices != null}">
         <label for="user-switch">Użytkownik:</label>

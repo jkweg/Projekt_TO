@@ -6,7 +6,7 @@
 <main>
     <div class="page-header">
         <h1>Umowy</h1>
-        <a class="button" th:href="@{/contracts/new}">Nowa umowa</a>
+        <a class="button" th:if="${currentUser.agency}" th:href="@{/contracts/new}">Nowa umowa</a>
     </div>
     <div th:replace="~{fragments/layout :: messages}"></div>
 
@@ -47,7 +47,7 @@
         </table>
     </div>
     <p class="muted" th:unless="${contracts.isEmpty()}"
-       th:text="'Liczba umów: ' + ${contracts.size()} + '. Kwota to cena bazowa powiększona o usługi dodatkowo płatne.'"></p>
+       th:text="'Liczba umów: ' + ${contracts.size()} + '. Kwota to należność: cena bazowa powiększona o usługi dodatkowo płatne ponad portfel pasażera.'"></p>
 </main>
 </body>
 </html>

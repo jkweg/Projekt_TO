@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import pl.agh.to.biuropodrozy.DatabaseCleaner;
+import pl.agh.to.biuropodrozy.access.CurrentUser;
 import pl.agh.to.biuropodrozy.agency.TravelAgencyService;
 import pl.agh.to.biuropodrozy.contract.ContractDraft;
 import pl.agh.to.biuropodrozy.contract.ContractService;
@@ -103,7 +104,7 @@ class AccountingControllerTest {
 
     @Test
     void paymentIsRecordedAndBalanceShown() throws Exception {
-        mvc.perform(post("/accounting/contracts/{id}/payments", firstId)
+        mvc.perform(post("/accounting/contracts/{id}/payments", firstId).sessionAttr(CurrentUser.SESSION_KEY, CurrentUser.accounting())
                         .param("amount", "1200.50").param("paidOn", "2027-06-01").param("description", "Zaliczka"))
                 .andExpect(redirectedUrl("/accounting/contracts/" + firstId))
                 .andExpect(flash().attribute("successMessage",
@@ -117,14 +118,14 @@ class AccountingControllerTest {
 
     @Test
     void invalidPaymentIsRejectedWithMessage() throws Exception {
-        mvc.perform(post("/accounting/contracts/{id}/payments", firstId)
+        mvc.perform(post("/accounting/contracts/{id}/payments", firstId).sessionAttr(CurrentUser.SESSION_KEY, CurrentUser.accounting())
                         .param("amount", "0").param("paidOn", "2027-06-01"))
                 .andExpect(redirectedUrl("/accounting/contracts/" + firstId))
                 .andExpect(flash().attribute("errorMessage", containsString("większa od zera")));
-        mvc.perform(post("/accounting/contracts/{id}/payments", firstId)
+        mvc.perform(post("/accounting/contracts/{id}/payments", firstId).sessionAttr(CurrentUser.SESSION_KEY, CurrentUser.accounting())
                         .param("amount", "dużo").param("paidOn", "2027-06-01"))
                 .andExpect(flash().attribute("errorMessage", containsString("Podaj kwotę liczbą")));
-        mvc.perform(post("/accounting/contracts/{id}/payments", firstId).param("amount", "100"))
+        mvc.perform(post("/accounting/contracts/{id}/payments", firstId).sessionAttr(CurrentUser.SESSION_KEY, CurrentUser.accounting()).param("amount", "100"))
                 .andExpect(flash().attribute("errorMessage", containsString("Data wpłaty")));
 
         assertThat(contracts.get(firstId).getPayments()).isEmpty();
@@ -135,7 +136,7 @@ class AccountingControllerTest {
         accounting.recordPayment(firstId, new BigDecimal("500"), LocalDate.of(2027, 6, 1), null);
         Long paymentId = contracts.get(firstId).getPayments().get(0).getId();
 
-        mvc.perform(post("/accounting/contracts/{id}/payments/{paymentId}/delete", firstId, paymentId))
+        mvc.perform(post("/accounting/contracts/{id}/payments/{paymentId}/delete", firstId, paymentId).sessionAttr(CurrentUser.SESSION_KEY, CurrentUser.accounting()))
                 .andExpect(redirectedUrl("/accounting/contracts/" + firstId))
                 .andExpect(flash().attribute("successMessage", containsString("Usunięto wpłatę")));
 

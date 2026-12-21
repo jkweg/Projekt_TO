@@ -60,7 +60,8 @@
                 <td class="amount" th:text="${@fmt.money(contract.balance())}">1 500,00 zł</td>
                 <td th:text="${contract.paymentStatus().displayName()}">Częściowo opłacona</td>
                 <td>
-                    <a class="button secondary small" th:href="@{/accounting/contracts/{id}(id=${contract.id})}">Rozlicz</a>
+                    <a class="button secondary small" th:href="@{/accounting/contracts/{id}(id=${contract.id})}"
+                       th:text="${currentUser.accounting} ? 'Rozlicz' : 'Pokaż'">Rozlicz</a>
                 </td>
             </tr>
             </tbody>

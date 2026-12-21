@@ -58,7 +58,7 @@
                 <td th:text="${payment.description}">Zaliczka</td>
                 <td class="amount" th:text="${@fmt.money(payment.amount)}">1 000,00 zł</td>
                 <td>
-                    <form method="post"
+                    <form method="post" th:if="${currentUser.accounting}"
                           th:action="@{/accounting/contracts/{id}/payments/{paymentId}/delete(id=${contract.id},paymentId=${payment.id})}"
                           onsubmit="return confirm('Usunąć tę wpłatę?');">
                         <button type="submit" class="danger small">Usuń</button>
@@ -69,7 +69,9 @@
         </table>
     </div>
 
-    <section class="panel">
+    <p class="muted" th:unless="${currentUser.accounting}">Wpłaty rejestruje księgowość. Aby zaksięgować lub usunąć
+        wpłatę, przełącz użytkownika na „Księgowość”.</p>
+    <section class="panel" th:if="${currentUser.accounting}">
         <h2 style="margin-top: 0">Zaksięguj wpłatę</h2>
         <form method="post" class="inline" th:action="@{/accounting/contracts/{id}/payments(id=${contract.id})}">
             <div class="field">
