@@ -148,7 +148,7 @@ class ServiceClassificationIntegrationTest {
         Long clientId = people.create("Anna", "Kowalska").getId();
         contracts.create(new ContractDraft("U/2027/001", agencyId, clientId, HolidayType.ALL_INCLUSIVE,
                 LocalDate.of(2027, 7, 10), LocalDate.of(2027, 7, 17), "Rodos", new BigDecimal("3000"),
-                List.of(), List.of(new ItemLine(fitnessId, 1, ItemCharge.EXTRA))));
+                List.of(), List.of(new ItemLine(fitnessId, 1, ItemCharge.INCLUDED))));
 
         assertThatThrownBy(() -> catalog.classifyService(fitnessId, ServiceCategory.MASSAGE, spaId))
                 .isInstanceOf(IllegalArgumentException.class)

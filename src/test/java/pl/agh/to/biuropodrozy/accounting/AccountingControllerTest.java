@@ -35,7 +35,7 @@ import pl.agh.to.biuropodrozy.person.PersonService;
 @Import(DatabaseCleaner.class)
 class AccountingControllerTest {
 
-    private static final String NBSP = " ";
+    private static final String NBSP = "\u00a0";
 
     @Autowired
     private WebApplicationContext context;
