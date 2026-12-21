@@ -101,6 +101,50 @@ public class ContractService {
         return contract;
     }
 
+    /**
+     * Zamawia usługę dodatkową w zawartej umowie: dodaje pozycję dodatkowo płatną po cenie z bieżącego
+     * cennika albo, gdy umowa ma już taką pozycję, zwiększa jej ilość (cena uzgodniona wcześniej zostaje).
+     * Zamówienie musi być zgodne z ofertą formy wypoczynku, a koszt pokrywa portfel pasażera
+     * (wycieczkowiec) lub zwiększa należność.
+     */
+    @Transactional
+    public TravelContract orderExtra(Long contractId, Long serviceId, int quantity) {
+        if (quantity < 1) {
+            throw new IllegalArgumentException(
+                    "Ilość musi być liczbą całkowitą od 1 do " + ContractItem.MAX_QUANTITY + ".");
+        }
+        TravelContract contract = get(contractId);
+        TravelService service = catalog.getService(requiredId(serviceId, "Usługa"));
+        ContractItem existing = contract.findItem(service, ItemCharge.EXTRA);
+        if (existing != null) {
+            contract.changeItemQuantity(existing, existing.getQuantity() + quantity);
+        } else {
+            contract.addItem(currentPriceOf(service), quantity, ItemCharge.EXTRA);
+        }
+        contract.checkOffer();
+        return contract;
+    }
+
+    /**
+     * Wycofuje usługę dodatkową z umowy. Usługi wliczonej w cenę nie wycofuje się tą drogą,
+     * bo jest częścią uzgodnionej oferty (zmienia ją edycja umowy).
+     */
+    @Transactional
+    public TravelContract cancelExtra(Long contractId, Long itemId) {
+        TravelContract contract = get(contractId);
+        ContractItem item = contract.getItems().stream()
+                .filter(candidate -> candidate.getId() != null && candidate.getId().equals(itemId))
+                .findFirst()
+                .orElseThrow(() -> new NotFoundException("Pozycja umowy", itemId));
+        if (item.getCharge() != ItemCharge.EXTRA) {
+            throw new IllegalArgumentException("Usługa „" + item.getServiceName()
+                    + "” jest wliczona w cenę umowy; zmień ją w edycji umowy.");
+        }
+        contract.removeItem(item);
+        contract.checkOffer();
+        return contract;
+    }
+
     /** Usuwa umowę wraz z jej pozycjami i powiązaniami z uczestnikami; osoby, usługi i biuro zostają. */
     @Transactional
     public void delete(Long id) {

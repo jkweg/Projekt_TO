@@ -5,6 +5,8 @@ import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
@@ -166,5 +168,59 @@ class ContractOfferControllerTest {
                 .andExpect(content().string(containsString("Podaj kwotę liczbą")));
 
         assertThat(contracts.findAll()).isEmpty();
+    }
+
+    private Long createCruiseWithWallet(String wallet) {
+        return contracts.create(new ContractDraft("M2/009", agencyId, annaId, HolidayType.CRUISE,
+                java.time.LocalDate.of(2027, 7, 10), java.time.LocalDate.of(2027, 7, 17), "Gdynia",
+                new BigDecimal("2400"), new BigDecimal(wallet), java.util.List.of(), java.util.List.of())).getId();
+    }
+
+    @Test
+    void detailsOfferOnlyServicesAllowedAsExtra() throws Exception {
+        Long id = createCruiseWithWallet("1000");
+
+        mvc.perform(get("/contracts/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Zamów usługę dodatkową")))
+                .andExpect(content().string(containsString("Fitness")))
+                .andExpect(content().string(containsString("Wycieczka stara")));
+    }
+
+    @Test
+    void orderingExtraRedirectsWithMessageAndUpdatesAmount() throws Exception {
+        Long id = createCruiseWithWallet("0");
+
+        mvc.perform(post("/contracts/{id}/extras", id).param("serviceId", fitnessId.toString()).param("quantity", "2"))
+                .andExpect(redirectedUrl("/contracts/" + id))
+                .andExpect(flash().attribute("successMessage", containsString("Zamówiono usługę „Fitness”")));
+
+        assertThat(contracts.get(id).totalAmount()).isEqualTo(new BigDecimal("2500.00"));
+    }
+
+    @Test
+    void orderAgainstOfferShowsErrorMessage() throws Exception {
+        Long id = createCruiseWithWallet("0");
+
+        mvc.perform(post("/contracts/{id}/extras", id).param("serviceId", fitnessId.toString()).param("quantity", "0"))
+                .andExpect(redirectedUrl("/contracts/" + id))
+                .andExpect(flash().attribute("errorMessage", containsString("Zamówienie usługi: Ilość")));
+        mvc.perform(post("/contracts/{id}/extras", id).param("serviceId", fitnessId.toString()).param("quantity", "dużo"))
+                .andExpect(flash().attribute("errorMessage", containsString("Podaj ilość liczbą całkowitą")));
+
+        assertThat(contracts.get(id).getItems()).isEmpty();
+    }
+
+    @Test
+    void cancellingExtraRemovesItFromContract() throws Exception {
+        Long id = createCruiseWithWallet("0");
+        contracts.orderExtra(id, fitnessId, 1);
+        Long itemId = contracts.get(id).getItems().get(0).getId();
+
+        mvc.perform(post("/contracts/{id}/items/{itemId}/delete", id, itemId))
+                .andExpect(redirectedUrl("/contracts/" + id))
+                .andExpect(flash().attribute("successMessage", containsString("Wycofano usługę dodatkową")));
+
+        assertThat(contracts.get(id).getItems()).isEmpty();
     }
 }

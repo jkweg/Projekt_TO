@@ -59,6 +59,7 @@
                 <th class="amount">Cena jednostkowa</th>
                 <th class="amount">Ilość</th>
                 <th class="amount">Kwota</th>
+                <th></th>
             </tr>
             </thead>
             <tbody th:unless="${contract.items.isEmpty()}">
@@ -75,28 +76,59 @@
                     <span th:if="${item.includedInPrice}" class="muted">w cenie</span>
                     <span th:unless="${item.includedInPrice}" th:text="${@fmt.money(item.subtotal())}">100,00 zł</span>
                 </td>
+                <td>
+                    <form method="post" th:unless="${item.includedInPrice}"
+                          th:action="@{/contracts/{id}/items/{itemId}/delete(id=${contract.id},itemId=${item.id})}"
+                          onsubmit="return confirm('Wycofać tę usługę dodatkową z umowy?');">
+                        <button type="submit" class="secondary small">Wycofaj</button>
+                    </form>
+                </td>
             </tr>
             </tbody>
             <tfoot>
             <tr>
                 <td colspan="4">Cena bazowa</td>
                 <td class="amount" th:text="${@fmt.money(contract.basePrice)}">2 400,00 zł</td>
+                <td></td>
             </tr>
             <tr>
                 <td colspan="4">Usługi dodatkowo płatne</td>
                 <td class="amount" th:text="${@fmt.money(contract.extrasAmount())}">100,00 zł</td>
+                <td></td>
             </tr>
             <tr th:if="${contract.holidayType.hasPassengerWallet()}">
                 <td colspan="4">Pokryte z portfela pasażera</td>
                 <td class="amount" th:text="'−' + ${@fmt.money(contract.walletUsed())}">−100,00 zł</td>
+                <td></td>
             </tr>
             <tr class="total">
                 <td colspan="4">Należność razem</td>
                 <td class="amount" th:text="${@fmt.money(contract.totalAmount())}">2 500,00 zł</td>
+                <td></td>
             </tr>
             </tfoot>
         </table>
     </div>
+    <section class="panel" th:unless="${orderable.isEmpty()}">
+        <h2 style="margin-top: 0">Zamów usługę dodatkową</h2>
+        <p class="muted">Usługa dostaje bieżącą cenę z cennika i zwiększa należność (na wycieczkowcu najpierw
+            wykorzystywany jest portfel pasażera). Zamówienie musi być zgodne z ofertą rodzaju wypoczynku.</p>
+        <form method="post" class="inline" th:action="@{/contracts/{id}/extras(id=${contract.id})}">
+            <div class="field">
+                <label for="extraServiceId">Usługa</label>
+                <select id="extraServiceId" name="serviceId">
+                    <option th:each="entry : ${orderable}" th:value="${entry.service.id}"
+                            th:text="${entry.service.name + ' – ' + @fmt.money(entry.price)}">Fitness – 50,00 zł</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="extraQuantity">Ilość</label>
+                <input id="extraQuantity" type="number" name="quantity" class="qty" min="1" max="9999" step="1" value="1">
+            </div>
+            <button type="submit">Zamów</button>
+        </form>
+    </section>
+    <p class="muted" th:if="${orderable.isEmpty()}">Brak usług z ceną, które można dozamówić w tej formie wypoczynku.</p>
     <p class="muted">Ceny pozycji pochodzą z cennika z chwili ich dodania do umowy; późniejsza zmiana cennika
         nie zmienia tej umowy.</p>
 </main>

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -46,9 +47,11 @@ public class ContractController {
     private final PersonService people;
     private final CatalogService catalog;
     private final ViewFormat format;
+    private final MessageSource messages;
 
     public ContractController(ContractService contracts, TravelAgencyService agencies, PersonService people,
-                              CatalogService catalog, ViewFormat format) {
+                              CatalogService catalog, ViewFormat format, MessageSource messages) {
+        this.messages = messages;
         this.contracts = contracts;
         this.agencies = agencies;
         this.people = people;
@@ -64,8 +67,58 @@ public class ContractController {
 
     @GetMapping("/{id}")
     public String details(@PathVariable Long id, Model model) {
-        model.addAttribute("contract", contracts.get(id));
+        TravelContract contract = contracts.get(id);
+        model.addAttribute("contract", contract);
+        model.addAttribute("orderable", orderableExtras(contract));
         return "contracts/details";
+    }
+
+    /** Usługa, którą można dozamówić do umowy, razem z bieżącą ceną z cennika. */
+    public record OrderableService(TravelService service, BigDecimal price) {
+    }
+
+    /**
+     * Usługi z cennika, które można dozamówić jako dodatkowo płatne w formie wypoczynku tej umowy:
+     * usługi bez kategorii oraz te, których reguła dopuszcza usługę płatną.
+     */
+    private List<OrderableService> orderableExtras(TravelContract contract) {
+        return catalog.findPriceList().stream()
+                .filter(entry -> !entry.getService().isClassified() || contract.getHolidayType()
+                        .ruleFor(entry.getService().getCategory()).allows(ItemCharge.EXTRA))
+                .map(entry -> new OrderableService(entry.getService(), entry.getUnitPrice()))
+                .toList();
+    }
+
+    @PostMapping("/{id}/extras")
+    public String orderExtra(@PathVariable Long id, @ModelAttribute ExtraOrderForm form, BindingResult result,
+                             Locale locale, RedirectAttributes redirect) {
+        if (result.hasErrors()) {
+            FlashMessages.error(redirect, "Zamówienie usługi: " + messages.getMessage(result.getAllErrors().get(0), locale));
+            return "redirect:/contracts/" + id;
+        }
+        try {
+            TravelContract contract = contracts.orderExtra(id, form.getServiceId(),
+                    form.getQuantity() == null ? 0 : form.getQuantity());
+            ContractItem item = contract.findItem(catalog.getService(form.getServiceId()), ItemCharge.EXTRA);
+            FlashMessages.success(redirect, "Zamówiono usługę „" + item.getServiceName() + "” (razem "
+                    + item.getQuantity() + " szt. po " + format.money(item.getAgreedUnitPrice())
+                    + "). Należność: " + format.money(contract.totalAmount()) + ".");
+        } catch (IllegalArgumentException e) {
+            FlashMessages.error(redirect, "Zamówienie usługi: " + e.getMessage());
+        }
+        return "redirect:/contracts/" + id;
+    }
+
+    @PostMapping("/{id}/items/{itemId}/delete")
+    public String cancelExtra(@PathVariable Long id, @PathVariable Long itemId, RedirectAttributes redirect) {
+        try {
+            TravelContract contract = contracts.cancelExtra(id, itemId);
+            FlashMessages.success(redirect, "Wycofano usługę dodatkową. Należność: "
+                    + format.money(contract.totalAmount()) + ".");
+        } catch (IllegalArgumentException e) {
+            FlashMessages.error(redirect, "Wycofanie usługi: " + e.getMessage());
+        }
+        return "redirect:/contracts/" + id;
     }
 
     @GetMapping("/new")
