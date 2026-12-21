@@ -48,6 +48,27 @@
         </dl>
     </section>
 
+    <section class="panel">
+        <h2 style="margin-top: 0">Rozliczenie</h2>
+        <dl class="details">
+            <dt>Należność</dt>
+            <dd th:text="${@fmt.money(contract.totalAmount())}">2 500,00 zł</dd>
+            <dt>Wpłacono</dt>
+            <dd th:text="${@fmt.money(contract.totalPaid())}">1 000,00 zł</dd>
+            <dt>Saldo</dt>
+            <dd>
+                <span th:text="${@fmt.money(contract.balance())}">1 500,00 zł</span>
+                <span class="muted" th:text="'(' + ${contract.paymentStatus().displayName()} + ')'">(Częściowo opłacona)</span>
+            </dd>
+        </dl>
+        <p class="muted" th:if="${contract.payments.isEmpty()}">Brak zaksięgowanych wpłat.</p>
+        <ul th:unless="${contract.payments.isEmpty()}">
+            <li th:each="payment : ${contract.payments}"
+                th:text="${@fmt.date(payment.paidOn)} + ': ' + ${@fmt.money(payment.amount)} + (${payment.description != null} ? ' – ' + ${payment.description} : '')">01.06.2027: 1 000,00 zł</li>
+        </ul>
+        <p><a th:href="@{/accounting/contracts/{id}(id=${contract.id})}">Rozliczenie w księgowości</a></p>
+    </section>
+
     <h2>Usługi</h2>
     <p class="muted" th:if="${contract.items.isEmpty()}">Umowa nie zawiera usług dodatkowych.</p>
     <div class="table-wrap">
