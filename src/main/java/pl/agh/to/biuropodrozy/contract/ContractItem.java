@@ -111,6 +111,11 @@ public class ContractItem {
         return id;
     }
 
+    /** Umowa, do której należy pozycja (potrzebna np. w zestawieniach zamówień dla wykonawców). */
+    public TravelContract getContract() {
+        return contract;
+    }
+
     public TravelService getService() {
         return service;
     }

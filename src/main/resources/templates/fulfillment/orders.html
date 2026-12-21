@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Zamówienia: ' + ${provider.name})}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('providers')}"></header>
+<main>
+    <div class="page-header">
+        <h1 th:text="'Zamówienia dla wykonawcy: ' + ${provider.name}">Zamówienia dla wykonawcy: LOT</h1>
+        <div class="actions">
+            <a class="button secondary" th:href="@{/providers}">Wykonawcy</a>
+        </div>
+    </div>
+    <p class="muted" th:text="${provider.type.displayName()} + (${provider.external} ? ' – firma zewnętrzna: lista obejmuje zamówienia ze wszystkich form wypoczynku.' : ' – lista obejmuje zamówienia z dynamicznego pakietowania, w którym wszystko realizują firmy zewnętrzne.')">Linie lotnicze</p>
+
+    <p class="muted" th:if="${orders.isEmpty()}">Brak zamówień dotyczących tego wykonawcy.</p>
+    <div class="table-wrap" th:unless="${orders.isEmpty()}">
+        <table>
+            <thead>
+            <tr>
+                <th>Kto</th>
+                <th>Co zamówił</th>
+                <th>Kiedy</th>
+                <th>Umowa</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="order : ${orders}">
+                <td>
+                    <strong th:text="${order.client.fullName()}">Anna Kowalska</strong>
+                    <span class="muted" th:if="${!order.companions.isEmpty()}"
+                          th:text="'z: ' + ${#strings.listJoin(order.companions.![fullName()], ', ')}">z: Jan Kowalski</span>
+                </td>
+                <td>
+                    <span th:text="${order.serviceName} + ' × ' + ${order.quantity}">Lot Gdańsk – Rodos × 2</span>
+                    <span class="muted" th:text="'(' + ${order.charge.displayName()} + ')'">(W cenie)</span>
+                </td>
+                <td th:text="${@fmt.period(order.period)}">10.07.2027 – 17.07.2027 (8 dni)</td>
+                <td>
+                    <span th:text="${order.contractNumber}">M2/001</span>
+                    <span class="muted" th:text="'(' + ${order.holidayType.displayName()} + ')'">(All Inclusive)</span>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>

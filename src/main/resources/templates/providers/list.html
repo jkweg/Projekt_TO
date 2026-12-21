@@ -50,6 +50,7 @@
                 <td th:text="${provider.external} ? 'tak' : 'nie (poza dynamicznym pakietowaniem)'">tak</td>
                 <td>
                     <div class="actions">
+                        <a class="button secondary small" th:href="@{/providers/{id}/orders(id=${provider.id})}">Zamówienia</a>
                         <a class="button secondary small" th:href="@{/providers/{id}/edit(id=${provider.id})}">Zmień dane</a>
                         <form method="post" th:action="@{/providers/{id}/delete(id=${provider.id})}"
                               onsubmit="return confirm('Usunąć tego wykonawcę?');">
