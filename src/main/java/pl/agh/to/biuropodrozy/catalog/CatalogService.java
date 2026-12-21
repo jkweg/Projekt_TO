@@ -7,6 +7,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pl.agh.to.biuropodrozy.common.EntityInUseException;
 import pl.agh.to.biuropodrozy.common.NotFoundException;
+import pl.agh.to.biuropodrozy.provider.ServiceProvider;
+import pl.agh.to.biuropodrozy.provider.ServiceProviderRepository;
 
 /**
  * Operacje na katalogu usług i cenniku.
@@ -17,10 +19,13 @@ public class CatalogService {
 
     private final TravelServiceRepository services;
     private final PriceListEntryRepository priceList;
+    private final ServiceProviderRepository providers;
 
-    public CatalogService(TravelServiceRepository services, PriceListEntryRepository priceList) {
+    public CatalogService(TravelServiceRepository services, PriceListEntryRepository priceList,
+                          ServiceProviderRepository providers) {
         this.services = services;
         this.priceList = priceList;
+        this.providers = providers;
     }
 
     // --- Usługi ---
@@ -41,6 +46,47 @@ public class CatalogService {
             throw duplicateName(service.getName());
         }
         return services.save(service);
+    }
+
+    /**
+     * Tworzy usługę z kategorią i wykonawcą (m2). Kategoria i wykonawca podawane są razem;
+     * wykonawca musi być rodzaju przewidzianego dla kategorii.
+     */
+    @Transactional
+    public TravelService createService(String name, ServiceCategory category, Long providerId) {
+        TravelService service = new TravelService(name);
+        if (services.existsByNameIgnoreCase(service.getName())) {
+            throw duplicateName(service.getName());
+        }
+        service.classify(category, findProvider(providerId));
+        return services.save(service);
+    }
+
+    /**
+     * Ustala kategorię i wykonawcę istniejącej usługi albo ({@code category == null}) zdejmuje klasyfikację.
+     * Usługi zamówionej w umowach nie można przenieść do innej kategorii, bo zmieniłoby to zasady,
+     * według których te umowy zostały zawarte; można za to zmienić wykonawcę w tej samej kategorii.
+     */
+    @Transactional
+    public TravelService classifyService(Long id, ServiceCategory category, Long providerId) {
+        TravelService service = getService(id);
+        if (service.getCategory() != category) {
+            List<String> contractNumbers = services.findNumbersOfContractsWithService(id);
+            if (!contractNumbers.isEmpty()) {
+                throw new IllegalArgumentException("Nie można zmienić kategorii usługi „" + service.getName()
+                        + "”: jest zamówiona w umowach " + String.join(", ", contractNumbers) + ".");
+            }
+        }
+        service.classify(category, findProvider(providerId));
+        return service;
+    }
+
+    private ServiceProvider findProvider(Long providerId) {
+        if (providerId == null) {
+            return null;
+        }
+        return providers.findById(providerId)
+                .orElseThrow(() -> new NotFoundException("Wykonawca", providerId));
     }
 
     @Transactional
