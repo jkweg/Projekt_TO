@@ -50,6 +50,9 @@ import pl.agh.to.biuropodrozy.person.Person;
  * Wartość ponad portfel klient dopłaca, więc należność = cena bazowa + dopłata ponad portfel
  * ({@link #surcharge()}). Portfel także nie jest zapisywany jako suma: zapisana jest tylko jego wysokość.
  *
+ * <p>Księgowość rejestruje wpłaty klienta ({@link Payment}). Saldo i status rozliczenia wynikają
+ * z należności i sumy wpłat, więc nie są zapisywane w bazie.
+ *
  * <p>Usługi z kategorią podlegają regułom oferty formy wypoczynku (tabela opcji z m2, {@link OfferRule}).
  * Pojedynczą pozycję sprawdza {@link #addItem}, a całą umowę (limity w cenie, wymagane usługi
  * dynamicznego pakietu) {@link #checkOffer()}, który wywołują serwis i import CSV po złożeniu umowy.
@@ -129,6 +132,11 @@ public class TravelContract {
     @OneToMany(mappedBy = "contract", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id ASC")
     private Set<ContractItem> items = new LinkedHashSet<>();
+
+    /** Wpłaty klienta; żyją tylko w umowie, tak jak jej pozycje. */
+    @OneToMany(mappedBy = "contract", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("paidOn ASC, id ASC")
+    private Set<Payment> payments = new LinkedHashSet<>();
 
     /** Wymagany przez JPA. */
     protected TravelContract() {
@@ -409,6 +417,46 @@ public class TravelContract {
         return basePrice.add(surcharge());
     }
 
+    // --- Wpłaty i rozliczenie ---
+
+    /** Rejestruje wpłatę klienta. Wpłata może przekroczyć należność (powstaje nadpłata). */
+    public Payment recordPayment(BigDecimal amount, LocalDate paidOn, String description) {
+        Payment payment = new Payment(this, amount, paidOn, description);
+        payments.add(payment);
+        return payment;
+    }
+
+    /** Usuwa błędnie zaksięgowaną wpłatę. */
+    public void removePayment(Payment payment) {
+        if (payment == null || payments.stream().noneMatch(existing -> existing == payment)) {
+            throw new IllegalArgumentException("Ta wpłata nie należy do umowy " + number + ".");
+        }
+        payments.remove(payment);
+    }
+
+    /** Suma zaksięgowanych wpłat. */
+    public BigDecimal totalPaid() {
+        return payments.stream()
+                .map(Payment::getAmount)
+                .reduce(BigDecimal.ZERO.setScale(MoneyRules.SCALE), BigDecimal::add);
+    }
+
+    /** Saldo do zapłaty: należność minus wpłaty; wartość ujemna oznacza nadpłatę. */
+    public BigDecimal balance() {
+        return totalAmount().subtract(totalPaid());
+    }
+
+    public PaymentStatus paymentStatus() {
+        int balanceSign = balance().signum();
+        if (balanceSign < 0) {
+            return PaymentStatus.OVERPAID;
+        }
+        if (balanceSign == 0) {
+            return PaymentStatus.PAID;
+        }
+        return payments.isEmpty() ? PaymentStatus.UNPAID : PaymentStatus.PARTIAL;
+    }
+
     // --- Odczyt ---
 
     public Long getId() {
@@ -453,6 +501,10 @@ public class TravelContract {
 
     public List<ContractItem> getItems() {
         return List.copyOf(items);
+    }
+
+    public List<Payment> getPayments() {
+        return List.copyOf(payments);
     }
 
     // --- Pomocnicze ---

@@ -1,5 +1,7 @@
 package pl.agh.to.biuropodrozy.contract;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -145,10 +147,39 @@ public class ContractService {
         return contract;
     }
 
-    /** Usuwa umowę wraz z jej pozycjami i powiązaniami z uczestnikami; osoby, usługi i biuro zostają. */
+    /**
+     * Usuwa umowę wraz z jej pozycjami i powiązaniami z uczestnikami; osoby, usługi i biuro zostają.
+     * Umowy z zaksięgowanymi wpłatami nie można usunąć: wpłaty są dokumentem księgowości.
+     */
     @Transactional
     public void delete(Long id) {
-        contracts.delete(get(id));
+        TravelContract contract = get(id);
+        if (!contract.getPayments().isEmpty()) {
+            throw new IllegalArgumentException("Nie można usunąć umowy " + contract.getNumber()
+                    + ": ma zaksięgowane wpłaty (" + contract.getPayments().size()
+                    + "). Najpierw usuń błędne wpłaty w księgowości.");
+        }
+        contracts.delete(contract);
+    }
+
+    /** Rejestruje wpłatę klienta na poczet umowy (robi to księgowość). */
+    @Transactional
+    public TravelContract recordPayment(Long contractId, BigDecimal amount, LocalDate paidOn, String description) {
+        TravelContract contract = get(contractId);
+        contract.recordPayment(amount, paidOn, description);
+        return contract;
+    }
+
+    /** Usuwa zaksięgowaną wpłatę (np. omyłkową). */
+    @Transactional
+    public TravelContract removePayment(Long contractId, Long paymentId) {
+        TravelContract contract = get(contractId);
+        Payment payment = contract.getPayments().stream()
+                .filter(candidate -> candidate.getId() != null && candidate.getId().equals(paymentId))
+                .findFirst()
+                .orElseThrow(() -> new NotFoundException("Wpłata", paymentId));
+        contract.removePayment(payment);
+        return contract;
     }
 
     private void synchronizeItems(TravelContract contract, List<ItemLine> lines) {

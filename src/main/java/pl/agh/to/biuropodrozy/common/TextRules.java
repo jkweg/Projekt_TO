@@ -28,4 +28,16 @@ public final class TextRules {
         }
         return stripped;
     }
+
+    /**
+     * Zwraca wartość bez skrajnych spacji albo {@code null}, gdy pole zostało puste (pole opcjonalne).
+     *
+     * @throws IllegalArgumentException gdy wartość jest za długa
+     */
+    public static String optionalText(String value, String label, int maxLength) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return requireText(value, label, maxLength);
+    }
 }

@@ -17,6 +17,7 @@ public class DatabaseCleaner {
     }
 
     public void clean() {
+        jdbc.update("delete from contract_payment");
         jdbc.update("delete from contract_item");
         jdbc.update("delete from contract_companion");
         jdbc.update("delete from travel_contract");

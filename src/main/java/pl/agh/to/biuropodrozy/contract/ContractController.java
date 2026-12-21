@@ -172,9 +172,14 @@ public class ContractController {
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable Long id, RedirectAttributes redirect) {
         String number = contracts.get(id).getNumber();
-        contracts.delete(id);
-        FlashMessages.success(redirect, "Usunięto umowę " + number + ".");
-        return "redirect:/contracts";
+        try {
+            contracts.delete(id);
+            FlashMessages.success(redirect, "Usunięto umowę " + number + ".");
+            return "redirect:/contracts";
+        } catch (IllegalArgumentException e) {
+            FlashMessages.error(redirect, e.getMessage());
+            return "redirect:/contracts/" + id;
+        }
     }
 
     private String showForm(Model model, ContractForm form, Long editedId) {

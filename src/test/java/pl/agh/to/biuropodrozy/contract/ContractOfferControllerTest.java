@@ -223,4 +223,16 @@ class ContractOfferControllerTest {
 
         assertThat(contracts.get(id).getItems()).isEmpty();
     }
+
+    @Test
+    void contractWithPaymentsIsNotDeletedAndUserSeesWhy() throws Exception {
+        Long id = createCruiseWithWallet("0");
+        contracts.recordPayment(id, new BigDecimal("100"), java.time.LocalDate.of(2027, 6, 1), null);
+
+        mvc.perform(post("/contracts/{id}/delete", id))
+                .andExpect(redirectedUrl("/contracts/" + id))
+                .andExpect(flash().attribute("errorMessage", containsString("zaksięgowane wpłaty")));
+
+        assertThat(contracts.findAll()).hasSize(1);
+    }
 }
